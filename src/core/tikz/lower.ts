@@ -51,7 +51,7 @@ import type {
   Statement,
   SyntaxTree,
 } from "./syntax";
-import { evalExpr, parseLength, stripBraces, type Length } from "./units";
+import { evalExpr, parseLength, stripBraces, toPt as toPtLen, type Length } from "./units";
 
 export interface LowerResult {
   tree: SyntaxTree;
@@ -297,6 +297,18 @@ class Lowerer {
         src,
         dxRange: ctx.generated ? undefined : xy.xRange,
         dyRange: ctx.generated ? undefined : xy.yRange,
+      };
+    }
+    // `(ring) + (30:2)` from "Arrange in circle": an offset in polar form.
+    if (terms.length === 2 && terms[0].p.kind === "node" && terms[1].sign === 1 && terms[1].p.kind === "polar") {
+      const pp = terms[1].p;
+      const rcm = pp.radius.unit === "" ? pp.radius.value : toPtLen(pp.radius) / 28.45274;
+      return {
+        kind: "offset",
+        ref: terms[0].p.ref,
+        dx: { value: Number((Math.cos((pp.angle * Math.PI) / 180) * rcm).toFixed(4)), unit: "" },
+        dy: { value: Number((Math.sin((pp.angle * Math.PI) / 180) * rcm).toFixed(4)), unit: "" },
+        src,
       };
     }
     return { kind: "sum", terms: terms.map(({ sign, scale, p }) => ({ sign, scale, p })), src };

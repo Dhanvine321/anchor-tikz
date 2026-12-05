@@ -1,0 +1,292 @@
+/**
+ * Relationship-aware moving (SPEC §4.2). Given where the user wants a node to
+ * be, write the *smallest* change that gets it there while keeping the kind of
+ * placement the user chose:
+ *   relative  → solve for distance (and direction, if a quadrant was crossed)
+ *   absolute  → rewrite the coordinate in the user's own units/form
+ *   anchored  → rewrite/insert the offset in `($(a.east)+(dx,dy)$)`
+ */
+import { minimalEdit, type ParsedDoc, type TextEdit } from "../document";
+import type { AnchorRef, Direction, Id, IRNode, PointExpr } from "../ir";
+import { anchorPoint } from "../layout/geometry";
+import { DIR_VECTOR, invert, OPPOSITE_ANCHOR, SIDE_ANCHOR, type Transform } from "../layout/layout";
+import type { Pt, SceneNode } from "../layout/scene";
+import type { CoordSyntax } from "../tikz/syntax";
+import { fmt, fromPt, PT_PER, type Unit } from "../tikz/units";
+import { reEscape, setOptionEdits } from "./text";
+
+const CM = PT_PER.cm;
+
+export interface MoveOptions {
+  /** Round distances to 0.1cm and keep nodes aligned within a tolerance. */
+  snap: boolean;
+}
+
+export function transformFor(doc: ParsedDoc, scope?: Id): Transform {
+  return doc.scene.transforms.get(scope ?? "") ?? doc.scene.transforms.get("")!;
+}
+
+function fmtLen(pt: number, unit: Unit, unitless = CM, step = 0.01): string {
+  const v = unit === "" ? pt / unitless : fromPt(pt, unit);
+  const stepped = Math.round(v / step) * step;
+  return fmt(stepped) + unit;
+}
+
+/** Offset from a node's centre to one of its anchors. */
+function anchorOffset(sn: SceneNode, anchor: string): Pt {
+  const p = anchorPoint({ ...sn, center: { x: 0, y: 0 } }, anchor);
+  return p;
+}
+
+export interface RelativeSolution {
+  direction: Direction;
+  /** [d] or [vertical, horizontal], in pt. */
+  distances: number[];
+}
+
+/**
+ * Inverse of the positioning library: which direction/distance puts `sn`'s
+ * centre at `center` relative to `target`?
+ */
+export function solveRelative(sn: SceneNode, center: Pt, target: SceneNode, onGrid: boolean, targetAnchor: string | undefined, opts: MoveOptions & { current?: Direction }): RelativeSolution {
+  const delta = { x: center.x - target.center.x, y: center.y - target.center.y };
+  const tolY = opts.snap ? Math.max(0.25 * CM, Math.min(sn.hh, target.hh) * 0.6) : 0.01 * CM;
+  const tolX = opts.snap ? Math.max(0.25 * CM, Math.min(sn.hw, target.hw) * 0.6) : 0.01 * CM;
+  let dir: Direction;
+  const alignedH = Math.abs(delta.y) <= tolY;
+  const alignedV = Math.abs(delta.x) <= tolX;
+  if (alignedH && (!alignedV || Math.abs(delta.x) >= Math.abs(delta.y))) dir = delta.x >= 0 ? "right" : "left";
+  else if (alignedV) dir = delta.y >= 0 ? "above" : "below";
+  else dir = `${delta.y >= 0 ? "above" : "below"} ${delta.x >= 0 ? "right" : "left"}` as Direction;
+
+  const refAnchor = targetAnchor ?? (onGrid ? "center" : SIDE_ANCHOR[dir]);
+  const ref = anchorPoint(target, refAnchor);
+  const own = onGrid ? { x: 0, y: 0 } : anchorOffset(sn, OPPOSITE_ANCHOR[dir]);
+  const at = { x: center.x + own.x, y: center.y + own.y };
+  const [vx, vy] = DIR_VECTOR[dir];
+  const dh = (at.x - ref.x) * (vx || 1);
+  const dv = (at.y - ref.y) * (vy || 1);
+  if (vx !== 0 && vy !== 0) return { direction: dir, distances: [dv, dh] };
+  return { direction: dir, distances: [vx !== 0 ? dh : dv] };
+}
+
+/** Text of the `of …` target as written (keeps `a.north` etc.). */
+function targetText(entryValue: string): string {
+  const m = /\bof\s+(.+)$/s.exec(entryValue);
+  return m ? m[1].trim() : "";
+}
+
+export function moveNode(doc: ParsedDoc, id: Id, center: Pt, opts: MoveOptions): TextEdit[] {
+  const node = doc.byId.get(id);
+  const sn = doc.scene.nodes.get(id);
+  if (!node || node.type !== "node" || !sn || node.readonly) return [];
+  const src = doc.source;
+  const pl = node.placement;
+
+  if (pl.kind === "relative") {
+    const target = doc.scene.nodes.get(pl.of.node);
+    if (!target || !pl.entry) return [];
+    const onGrid = pl.onGrid || sn.style.onGrid;
+    const sol = solveRelative(sn, center, target, onGrid, pl.of.anchor, { ...opts, current: pl.direction });
+    const unit: Unit = pl.distance?.[0]?.unit || "cm";
+    const step = opts.snap ? (unit === "mm" ? 1 : unit === "pt" ? 1 : 0.1) : 0.01;
+    const nd = doc.scene.pictureStyle.nodeDistance ?? [CM, CM];
+    let distText: string;
+    if (sol.distances.length === 2) {
+      distText = `${fmtLen(sol.distances[0], unit, CM, step)} and ${fmtLen(sol.distances[1], unit, CM, step)}`;
+    } else {
+      const d = sol.distances[0];
+      const isH = sol.direction === "left" || sol.direction === "right";
+      const ndv = isH ? nd[1] : nd[0];
+      // Keep the short `right=of a` form if the user wrote it and the distance still matches.
+      distText = !pl.distance && Math.abs(d - ndv) < 0.03 * CM ? "" : fmtLen(d, unit, CM, step);
+    }
+    const tgt = targetText(pl.entry.value ?? "");
+    const newText = `${sol.direction}=${distText ? distText + " " : ""}of ${tgt}`;
+    return minimalEdit(src, pl.entry.from, pl.entry.to, newText);
+  }
+
+  if (pl.kind === "at") {
+    const t = transformFor(doc, node.scope);
+    const anchorName = sn.style.anchor ?? (sn.style.placeDir ? OPPOSITE_ANCHOR[sn.style.placeDir] : "center");
+    const off = anchorOffset(sn, anchorName);
+    const P = { x: center.x + off.x - sn.style.shiftX, y: center.y + off.y - sn.style.shiftY };
+    const p = pl.point;
+    if (!p) {
+      // `\node (a) {A};` — no `at` yet: insert one before the text.
+      const local = invert(t, P);
+      const at = `at (${fmt(local.x / t.xUnit)},${fmt(local.y / t.yUnit)}) `;
+      const pos = node.src.text ? node.src.text.from - 1 : node.src.spec.to;
+      return [{ from: pos, to: pos, insert: at }];
+    }
+    return movePointExpr(doc, p, P, t, node);
+  }
+  return [];
+}
+
+/** Rewrites a coordinate so it resolves to absolute point P. */
+export function movePointExpr(doc: ParsedDoc, p: PointExpr, P: Pt, t: Transform, node?: IRNode): TextEdit[] {
+  const src = doc.source;
+  const co = p.src;
+  if (!co) return [];
+  if (p.kind === "xy" && co.value.kind === "xy") {
+    const local = invert(t, P);
+    const xs = fmtLen(local.x, p.x.unit, t.xUnit);
+    const ys = fmtLen(local.y, p.y.unit, t.yUnit);
+    return [...minimalEdit(src, co.value.xRange.from, co.value.xRange.to, xs), ...minimalEdit(src, co.value.yRange.from, co.value.yRange.to, ys)];
+  }
+  if (p.kind === "polar" && co.value.kind === "polar") {
+    const local = invert(t, P);
+    const r = Math.hypot(local.x, local.y);
+    const ang = (Math.atan2(local.y, local.x) * 180) / Math.PI;
+    return [
+      ...minimalEdit(src, co.value.angleRange.from, co.value.angleRange.to, fmt(ang, 1)),
+      ...minimalEdit(src, co.value.radiusRange.from, co.value.radiusRange.to, fmtLen(r, p.radius.unit, t.xUnit)),
+    ];
+  }
+  if (p.kind === "node" || p.kind === "offset") {
+    const ref = refPointOf(doc, p.ref);
+    if (!ref) return [];
+    const dx = (P.x - ref.x) / CM;
+    const dy = (P.y - ref.y) / CM;
+    if (p.kind === "offset" && p.dxRange && p.dyRange) {
+      const ux = p.dx.unit;
+      const uy = p.dy.unit;
+      return [
+        ...minimalEdit(src, p.dxRange.from, p.dxRange.to, fmtLen(dx * CM, ux)),
+        ...minimalEdit(src, p.dyRange.from, p.dyRange.to, fmtLen(dy * CM, uy)),
+      ];
+    }
+    const refText = refTextOf(doc, p.ref);
+    if (Math.abs(dx) < 0.005 && Math.abs(dy) < 0.005) return minimalEdit(src, co.inner.from, co.inner.to, refText);
+    return minimalEdit(src, co.inner.from, co.inner.to, `$(${refText})+(${fmt(dx)},${fmt(dy)})$`);
+  }
+  void node;
+  return [];
+}
+
+function refPointOf(doc: ParsedDoc, r: AnchorRef): Pt | null {
+  const n = doc.scene.nodes.get(r.node);
+  return n ? anchorPoint(n, r.anchor) : null;
+}
+
+function refTextOf(doc: ParsedDoc, r: AnchorRef): string {
+  const n = doc.byId.get(r.node);
+  const name = n && n.type === "node" ? (n.name ?? r.node) : r.node;
+  return r.anchor ? `${name}.${r.anchor}` : name;
+}
+
+/** Moves several nodes by the same delta, skipping relations that stay rigid. */
+export function moveNodes(doc: ParsedDoc, moves: { id: Id; center: Pt }[], opts: MoveOptions): TextEdit[] {
+  const moving = new Set(moves.map((m) => m.id));
+  const edits: TextEdit[] = [];
+  for (const m of moves) {
+    const n = doc.byId.get(m.id);
+    if (n?.type === "node" && n.placement.kind === "relative" && moving.has(n.placement.of.node)) continue;
+    if (n?.type === "node" && n.placement.kind === "at" && n.placement.point && (n.placement.point.kind === "node" || n.placement.point.kind === "offset") && moving.has(n.placement.point.ref.node)) continue;
+    edits.push(...moveNode(doc, m.id, m.center, opts));
+  }
+  return edits;
+}
+
+/** Moves a path vertex (absolute xy/polar coordinates only). */
+export function moveCoord(doc: ParsedDoc, co: CoordSyntax, p: PointExpr, scope: Id | undefined, P: Pt): TextEdit[] {
+  if (co.rel) return [];
+  return movePointExpr(doc, p, P, transformFor(doc, scope));
+}
+
+/* ── names and relative placement ─────────────────────────────────────────── */
+
+/** Ensures a node has a name; returns the name and the edits to add it. */
+export function ensureName(doc: ParsedDoc, id: Id, preferred?: string): { name: string; edits: TextEdit[] } {
+  const n = doc.byId.get(id);
+  if (!n || n.type !== "node") return { name: id, edits: [] };
+  if (n.name) return { name: n.name, edits: [] };
+  const taken = new Set(doc.diagram.names.keys());
+  let base = preferred || slug(n.text) || (n.isCoordinate ? "p" : "node");
+  if (taken.has(base) || !preferred) {
+    let k = 1;
+    const b0 = base;
+    if (taken.has(base) || base === "node" || base === "p") {
+      while (taken.has(`${b0}${k}`)) k++;
+      base = `${b0}${k}`;
+    }
+  }
+  const pos = n.src.text ? n.src.text.from - 1 : n.src.spec.to;
+  if (n.readonly) return { name: base, edits: [] };
+  return { name: base, edits: [{ from: pos, to: pos, insert: `(${base}) ` }] };
+}
+
+function slug(text: string): string {
+  return text
+    .replace(/\$([^$]*)\$/g, (_, m: string) => m.replace(/\\([A-Za-z]+)/g, "$1"))
+    .replace(/\\[A-Za-z]+/g, "")
+    .replace(/[^A-Za-z0-9]/g, "")
+    .toLowerCase()
+    .slice(0, 12)
+    .replace(/^[0-9]+/, "");
+}
+
+/** Finds a node that `center` lines up with (for the "Place relative to a?" chip). */
+export function suggestRelative(doc: ParsedDoc, center: Pt, exclude: Set<Id>, tol = 0.05 * CM): { target: Id; direction: Direction } | null {
+  let best: { target: Id; direction: Direction; d: number } | null = null;
+  for (const [id, sn] of doc.scene.nodes) {
+    if (exclude.has(id) || sn.isLabel || sn.shape === "coordinate") continue;
+    const item = doc.byId.get(id);
+    if (!item || item.type !== "node" || item.readonly) continue;
+    const dx = center.x - sn.center.x;
+    const dy = center.y - sn.center.y;
+    let direction: Direction | null = null;
+    if (Math.abs(dy) <= tol && Math.abs(dx) > tol) direction = dx > 0 ? "right" : "left";
+    else if (Math.abs(dx) <= tol && Math.abs(dy) > tol) direction = dy > 0 ? "above" : "below";
+    if (!direction) continue;
+    const d = Math.hypot(dx, dy);
+    if (!best || d < best.d) best = { target: id, direction, d };
+  }
+  return best && { target: best.target, direction: best.direction };
+}
+
+/** Converts an absolutely placed node to `dir=d of target` (keeps its position). */
+export function makeRelative(doc: ParsedDoc, id: Id, targetId: Id, opts: MoveOptions = { snap: false }): TextEdit[] {
+  const node = doc.byId.get(id);
+  const sn = doc.scene.nodes.get(id);
+  const target = doc.scene.nodes.get(targetId);
+  if (!node || node.type !== "node" || !sn || !target || node.readonly || node.placement.kind !== "at") return [];
+  const src = doc.source;
+  const { name, edits } = ensureName(doc, targetId);
+  const sol = solveRelative(sn, sn.center, target, sn.style.onGrid, undefined, { snap: opts.snap });
+  const dist = sol.distances.length === 2 ? `${fmtLen(sol.distances[0], "cm")} and ${fmtLen(sol.distances[1], "cm")}` : fmtLen(sol.distances[0], "cm");
+  const entry = `${sol.direction}=${dist} of ${name}`;
+  const out: TextEdit[] = [...edits];
+  // remove ` at (…)`
+  if (node.src.at) {
+    const before = src.slice(0, node.src.at.from);
+    const m = /\s*\bat\s*$/.exec(before);
+    if (m) out.push({ from: node.src.at.from - m[0].length, to: node.src.at.to, insert: "" });
+  }
+  const firstOpts = node.src.optionLists[0];
+  const createAt = firstOpts ? firstOpts.from : createOptionsPos(doc, node);
+  out.push(...setOptionEdits(src, firstOpts, createAt, entry.split("=")[0], entry.slice(entry.indexOf("=") + 1)));
+  return out;
+}
+
+/** Where to create `[...]` for a node without options: right after `\node` / `node`. */
+export function createOptionsPos(doc: ParsedDoc, node: IRNode): number {
+  const src = doc.source;
+  const s = node.src.spec.from;
+  const m = /^(\\node|\\coordinate|node|coordinate)/.exec(src.slice(s));
+  return m ? s + m[0].length : s;
+}
+
+/** Replaces an edge endpoint coordinate with a new node/anchor reference. */
+export function reconnectEdge(doc: ParsedDoc, edgeId: Id, end: "from" | "to", ref: AnchorRef): TextEdit[] {
+  const e = doc.byId.get(edgeId);
+  if (!e || e.type !== "edge" || e.readonly) return [];
+  const co = end === "from" ? e.src.fromCoord : e.src.toCoord;
+  if (!co) return [];
+  const { name, edits } = ensureName(doc, ref.node);
+  const text = ref.anchor ? `${name}.${ref.anchor}` : name;
+  return [...edits, ...minimalEdit(doc.source, co.inner.from, co.inner.to, text)];
+}
+
+export { reEscape };

@@ -14,7 +14,7 @@ import type { PathCmd, Pt, Scene, SceneItem, SceneNode, ScenePath, SceneTip, Sha
 import { applyOptions, defaultStyle, expand, inheritedFor, parseNested, type RenderStyle, type StyleEnv, type TipSpec } from "./style";
 
 /** Affine transform [a b c d e f]: p ↦ (a·x + c·y + e, b·x + d·y + f), plus unit vectors. */
-interface Transform {
+export interface Transform {
   m: [number, number, number, number, number, number];
   xUnit: number;
   yUnit: number;
@@ -75,6 +75,20 @@ export const DIR_VECTOR: Record<Direction, [number, number]> = {
 
 export interface LayoutResult extends Scene {
   pictureStyle: RenderStyle;
+  /** Coordinate transform per scope id ('' = picture level), for inverse mapping in ops. */
+  transforms: Map<string, Transform>;
+}
+
+export function invert(t: Transform, p: Pt): Pt {
+  const [a, b, c, d, e, f] = t.m;
+  const det = a * d - b * c || 1;
+  const x = p.x - e;
+  const y = p.y - f;
+  return { x: (d * x - c * y) / det, y: (-b * x + a * y) / det };
+}
+
+export function applyTransform(t: Transform, p: Pt): Pt {
+  return apply(t, p);
 }
 
 export function layout(d: Diagram, measurer: TextMeasurer): LayoutResult {
@@ -121,7 +135,9 @@ class Layouter {
     }
     if (!Number.isFinite(this.bbox.minX)) Object.assign(this.bbox, { minX: -CM, minY: -CM, maxX: CM, maxY: CM });
     const nd = ps.nodeDistance ?? [CM, CM];
-    return { items: this.items, nodes: this.nodes, paths: this.paths, bbox: this.bbox, nodeDistance: nd, pictureStyle: ps };
+    const transforms = new Map<string, Transform>(this.scopeTransforms);
+    transforms.set("", this.pictureTransform);
+    return { items: this.items, nodes: this.nodes, paths: this.paths, bbox: this.bbox, nodeDistance: nd, pictureStyle: ps, transforms };
   }
 
   transformFrom(base: Transform, opts: { key: string; value?: string }[]): Transform {
@@ -314,7 +330,8 @@ class Layouter {
     if (pl.kind === "relative") {
       const r = this.relativeAnchor(pl, st);
       at = r.at;
-      anchorName = r.anchor;
+      // `below=of a.south west, anchor=north west` (alignment ops) overrides the side anchor.
+      anchorName = n.options.some((o) => o.key === "anchor") && st.anchor ? st.anchor : r.anchor;
     } else if (pl.kind === "onPath") {
       const owner = this.paths.get(pl.owner)?.[0];
       if (pl.point) at = this.resolve(pl.point, t, { current: { x: 0, y: 0 }, relBase: { x: 0, y: 0 } });
