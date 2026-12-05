@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm test",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:visual": "playwright test -c tests/visual/playwright.visual.config.ts",
+    "visual:refs": "node scripts/visual-refs.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

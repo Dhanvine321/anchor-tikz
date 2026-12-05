@@ -1,0 +1,6 @@
+% bbox: -1 -1 5 1
+\begin{tikzpicture}
+  \node[draw, inner sep=6pt] at (0,0) {A};
+  \node[draw, inner sep=0pt] at (2,0) {B};
+  \node[draw] at (4,0) {C};
+\end{tikzpicture}

@@ -1,0 +1,8 @@
+% bbox: -1 -1.5 5 1.5
+\begin{tikzpicture}
+  \node[draw, circle, minimum size=0.8cm] (a) at (0,0) {A};
+  \node[draw, circle, minimum size=0.8cm] (b) at (4,0) {B};
+  \draw (a) to[bend left] (b);
+  \draw (a) to[bend right=45] (b);
+  \draw (a) to (b);
+\end{tikzpicture}

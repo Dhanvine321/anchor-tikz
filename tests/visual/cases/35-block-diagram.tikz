@@ -1,0 +1,11 @@
+% bbox: -1.5 -2.5 9.5 1
+\begin{tikzpicture}[node distance=1.2cm, >=Stealth]
+  \node[draw, minimum width=1.6cm, minimum height=0.9cm, fill=blue!10] (in) {X};
+  \node[draw, minimum width=1.6cm, minimum height=0.9cm, fill=blue!10, right=of in] (h) {H};
+  \node[draw, circle, minimum size=0.9cm, right=of h] (s) {S};
+  \node[draw, minimum width=1.6cm, minimum height=0.9cm, fill=red!10, below=of h] (fb) {F};
+  \draw[->] (in) -- (h);
+  \draw[->] (h) -- (s);
+  \draw[->] (s) |- (fb);
+  \draw[->] (fb) -| (in);
+\end{tikzpicture}

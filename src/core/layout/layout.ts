@@ -404,7 +404,8 @@ class Layouter {
       shape: m.shape,
       hw: m.hw,
       hh: m.hh,
-      outerSep: 0,
+      // Labels are ordinary nodes: their outer sep separates them from the parent's border.
+      outerSep: st.outerSep ?? (st.draw ? 0.5 * st.lineWidth : 0.2),
       rotate: 0,
       style: st,
       text,
@@ -755,8 +756,13 @@ export function tipDims(spec: TipSpec, lw: number): { length: number; width: num
       shorten = length * 0.9;
       break;
     case "triangle":
-      length = 3 + 4.5 * lw;
-      width = 0.9 * length;
+    {
+      // arrows.meta: Triangle = Stealth[inset=0pt, angle=60:2.7pt +3.6]; `angle=θ:r`
+      // puts the back corners at polar (θ/2, r): length = r·cos 30°, width = r.
+      const r = 2.7 + 3.6 * lw;
+      length = r * Math.cos(Math.PI / 6);
+      width = r;
+    }
       shorten = length * 0.95;
       break;
     case "bar":
@@ -770,19 +776,91 @@ export function tipDims(spec: TipSpec, lw: number): { length: number; width: num
       shorten = length;
       break;
     default:
-      // `to` / classic `>`: open barbs
+      // `>`, `to`, `To`: PGF's Computer Modern Rightarrow — length 1.6pt + 2.2lw,
+      // width' 2.096774; the line stops lw short of the tip end.
       length = 1.6 + 2.2 * lw;
-      width = 2.4 * length;
-      shorten = lw * 0.5;
+      width = 2.096774 * length;
+      shorten = lw;
   }
   if (spec.length !== undefined) {
     const r = spec.length / (length || 1);
     length = spec.length;
     if (spec.width === undefined) width *= r;
-    shorten = spec.kind === "to" ? shorten : length * (shorten / ((length / r) || 1)) * 1;
+    shorten = spec.kind === "to" || spec.kind === "cmto" ? shorten : length * (shorten / ((length / r) || 1)) * 1;
   }
   if (spec.width !== undefined) width = spec.width;
-  return { length: length * k, width: width * k, shorten: shorten * k };
+  length *= k;
+  width *= k;
+  shorten *= k;
+  // Filled meta tips: exact PGF geometry decides where the line stops.
+  const g = metaTipGeometry(spec.kind, length, width, lw);
+  if (g) shorten = g.shorten;
+  return { length, width, shorten };
+}
+
+export interface MetaTipGeometry {
+  /** Outline in tip-local coordinates: x = 0 at the path's end, pointing +x. */
+  kind: "polygon" | "latex";
+  points: Pt[];
+  /** Latex only: inner length A and half width B of the curve (origin at `back`). */
+  A?: number;
+  B?: number;
+  back?: number;
+  /** Stroke width PGF uses for the outline (capped by the tip size). */
+  lineWidth: number;
+  /** Distance from the path's end back to where the line stops. */
+  shorten: number;
+}
+
+/**
+ * Exact arrows.meta geometry for Stealth / Triangle / Latex (ported from the
+ * setup code in pgflibraryarrows.meta.code.tex, miter joins, not harpoon or
+ * reversed). PGF draws a filled+stroked outline whose *stroked* extent is
+ * exactly length × width; the front and back miters are subtracted here.
+ * Verified against dvisvgm output in tests/visual.
+ */
+export function metaTipGeometry(kind: TipSpec["kind"], L: number, W: number, lw0: number): MetaTipGeometry | null {
+  const deg = Math.PI / 180;
+  if (kind === "stealth" || kind === "triangle") {
+    const inset = kind === "stealth" ? 0.325 * L : 0;
+    const lw = Math.min(lw0, 0.25 * (L - inset)); // cap at 1/4 of inset→tip
+    const q = L / W;
+    const xc = 0.5 * lw * Math.sqrt(4 * q * q + 1); // front miter
+    // back miter: half the angle between the side and the inset edge at the back corner
+    const a1 = Math.atan2(L, W / 2) / deg;
+    const a0 = Math.atan2(inset, W / 2) / deg;
+    const half = (a1 - a0) / 2;
+    const yc = (0.5 * lw) / Math.tan(half * deg);
+    const ang = (a0 + half) * deg;
+    let ya = Math.sin(ang) * yc; // back miter
+    const yb = Math.cos(ang) * yc; // top miter
+    if (inset === 0) ya = 0.5 * lw;
+    const ycIn = 0.5 * lw * Math.sqrt(4 * (inset / W) ** 2 + 1); // inset miter
+    const A = L - xc - ya;
+    const B = W / 2 - yb;
+    // PGF origin is the back of the tip; its tip end is at x = L.
+    const P = (x: number, y: number): Pt => ({ x: x - L, y });
+    const lineEnd = inset + ycIn - 0.25 * lw;
+    return {
+      kind: "polygon",
+      points: inset === 0 ? [P(A + ya, 0), P(ya, B), P(ya, -B)] : [P(A + ya, 0), P(ya, B), P(inset + ycIn, 0), P(ya, -B)],
+      lineWidth: lw,
+      shorten: L - lineEnd,
+    };
+  }
+  if (kind === "latex") {
+    const lw = Math.min(lw0, 0.2 * L);
+    const q = L / W;
+    const xc = lw * Math.sqrt(9 * q * q + 1);
+    const A = L - 0.5 * xc - 0.5 * lw;
+    const nx = 0.3 * L;
+    const ny = 0.2333333 * W;
+    const n = Math.hypot(nx, ny) || 1;
+    const B = 0.5 * W - 0.5 * lw * ((ny / n + 1) / (nx / n));
+    const tipEnd = L - 0.5 * lw; // from the back
+    return { kind: "latex", points: [], A, B, back: -tipEnd, lineWidth: lw, shorten: tipEnd };
+  }
+  return null;
 }
 
 function shortenEnd(cmds: PathCmd[], spec: TipSpec, lw: number): SceneTip | null {

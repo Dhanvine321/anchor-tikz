@@ -1,0 +1,6 @@
+% bbox: -0.5 -1.5 7 1.5
+\begin{tikzpicture}
+  \draw (0,-1) rectangle (2,1);
+  \draw (3.5,0) circle (1);
+  \draw (5.8,0) ellipse (0.8 and 1.2);
+\end{tikzpicture}

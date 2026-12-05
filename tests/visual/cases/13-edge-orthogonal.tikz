@@ -1,0 +1,8 @@
+% bbox: -1 -2.5 5 1
+\begin{tikzpicture}
+  \node[draw, minimum size=1cm] (a) at (0,0) {A};
+  \node[draw, minimum size=1cm] (b) at (3.5,-1.8) {B};
+  \node[draw, minimum size=1cm] (c) at (3.5,0) {C};
+  \draw (a) |- (b);
+  \draw (c) -| (b);
+\end{tikzpicture}

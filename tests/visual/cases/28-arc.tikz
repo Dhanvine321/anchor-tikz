@@ -1,0 +1,5 @@
+% bbox: -1.5 -1.5 4 1.5
+\begin{tikzpicture}
+  \draw (1,0) arc (0:270:1);
+  \draw (3,0) arc[start angle=0, end angle=180, radius=0.5];
+\end{tikzpicture}

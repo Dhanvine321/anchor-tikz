@@ -1,0 +1,6 @@
+% bbox: -1 -1 5 1
+\begin{tikzpicture}
+  \node[draw, circle] at (0,0) {A};
+  \node[draw, circle, minimum size=1.4cm] at (2,0) {B};
+  \node[draw, circle, inner sep=1pt] at (4,0) {C};
+\end{tikzpicture}

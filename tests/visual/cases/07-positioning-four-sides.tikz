@@ -1,0 +1,8 @@
+% bbox: -4 -3 4 3
+\begin{tikzpicture}[node distance=0.8cm]
+  \node[draw, minimum size=1cm] (c) {C};
+  \node[draw, minimum size=1cm, above=of c] (n) {N};
+  \node[draw, minimum size=1cm, below=of c] (s) {S};
+  \node[draw, minimum size=1cm, left=1.2cm of c] (w) {W};
+  \node[draw, minimum size=1cm, right=0.5cm of c] (e) {E};
+\end{tikzpicture}

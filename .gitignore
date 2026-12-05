@@ -43,3 +43,6 @@ next-env.d.ts
 .shots/
 /test-results/
 /playwright-report/
+
+# visual regression output (diff PNGs)
+/tests/visual/out/

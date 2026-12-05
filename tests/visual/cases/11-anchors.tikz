@@ -1,0 +1,9 @@
+% bbox: -1 -1.5 6 1.5
+\begin{tikzpicture}
+  \node[draw, minimum width=2cm, minimum height=1cm] (a) at (0,0) {A};
+  \node[draw, circle, minimum size=1.2cm] (b) at (4,0) {B};
+  \draw (a.north east) -- (b.south west);
+  \draw (a.south east) -- (b.north west);
+  \draw (a.30) -- (b.150);
+  \draw (a.-60) -- (b.-120);
+\end{tikzpicture}

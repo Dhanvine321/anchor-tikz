@@ -1,0 +1,5 @@
+% bbox: -1.5 -1 5 1
+\begin{tikzpicture}
+  \node[draw, ellipse, minimum width=2.4cm, minimum height=1.2cm] at (0,0) {A};
+  \node[draw, ellipse] at (3,0) {B};
+\end{tikzpicture}

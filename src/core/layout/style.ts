@@ -7,7 +7,7 @@ import type { Inherited, IRStyle, OptionEntry } from "../ir";
 import { colorToCss, isColorName, type RGB } from "../tikz/color";
 import { evalExpr, parseLength, stripBraces, toPt } from "../tikz/units";
 
-export type TipKind = "stealth" | "latex" | "to" | "triangle" | "bar" | "circle" | "none";
+export type TipKind = "stealth" | "latex" | "to" | "cmto" | "triangle" | "bar" | "circle" | "none";
 
 export interface TipSpec {
   kind: TipKind;
@@ -93,7 +93,7 @@ export const TIP_NAMES: Record<string, TipKind> = {
   Latex: "latex",
   latex: "latex",
   "latex'": "latex",
-  To: "to",
+  To: "cmto", // arrows.meta To = Computer Modern Rightarrow; lowercase `to` is the legacy tip
   to: "to",
   ">": "to",
   "<": "to",
@@ -257,7 +257,8 @@ export function applyOptions(st: RenderStyle, opts: OptionEntry[], env: StyleEnv
       else if (DIR_WORDS.has(k)) st.placeDir = k;
       else if (k === "midway" || k === "sloped" || k === "auto" || k === "swap" || k === "near start" || k === "near end") {
         /* placement handled by lowering */
-      } else if (isColorName(k, env.colors)) {
+      } else if (isColorKey(k, env)) {
+        // A bare colour may be an expression too: `\fill[gray!40]`, `\draw[red!50!black]`.
         const c = color(k);
         if (c) st.stroke = st.fill = st.textColor = c;
       } else {
@@ -469,11 +470,16 @@ export function inheritedFor(target: "node" | "path", inherited: Inherited[], en
     if (target === "node" && h.level === "path") {
       const nodesOpts = opts.filter((o) => o.key === "nodes").flatMap((o) => parseNested(o.value ?? ""));
       opts = [
-        ...opts.filter((o) => NODE_INHERIT_FROM_PATH.has(o.key) || (o.value === undefined && isColorName(o.key, env.colors))),
+        ...opts.filter((o) => NODE_INHERIT_FROM_PATH.has(o.key) || (o.value === undefined && isColorKey(o.key, env))),
         ...expand(nodesOpts, env),
       ];
     }
     res.push({ opts, level: h.level });
   }
   return res;
+}
+
+/** A bare option key that is a colour: a name (`red`) or an xcolor expression (`blue!30`). */
+export function isColorKey(k: string, env: StyleEnv): boolean {
+  return isColorName(k, env.colors) || (k.includes("!") && colorToCss(k, env.colors) !== null);
 }

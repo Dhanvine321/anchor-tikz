@@ -1,0 +1,7 @@
+% bbox: -0.5 -1.2 5 1.2
+\begin{tikzpicture}
+  \draw[-Stealth] (0,0.9) -- (4,0.9);
+  \draw[-Latex] (0,0.3) -- (4,0.3);
+  \draw[-To] (0,-0.3) -- (4,-0.3);
+  \draw[-Triangle] (0,-0.9) -- (4,-0.9);
+\end{tikzpicture}

@@ -1,0 +1,5 @@
+% bbox: -0.5 -1 6 1
+\begin{tikzpicture}
+  \foreach \x in {0,...,4} \draw (\x*1.2,0) circle (0.4);
+  \foreach \x in {0,1,2} \draw (\x*2.4,-0.8) -- (\x*2.4+1,-0.8);
+\end{tikzpicture}

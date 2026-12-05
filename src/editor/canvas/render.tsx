@@ -6,7 +6,7 @@
  */
 import { memo } from "react";
 import { cmdsToSvg } from "@/core/layout/geometry";
-import { tipDims } from "@/core/layout/layout";
+import { metaTipGeometry, tipDims } from "@/core/layout/layout";
 import type { Pt, SceneNode, ScenePath, SceneTip } from "@/core/layout/scene";
 import type { RenderStyle } from "@/core/layout/style";
 import { labelHtml } from "../label";
@@ -72,23 +72,53 @@ export const NodeView = memo(function NodeView({ n }: { n: SceneNode }) {
   );
 });
 
-export function tipPath(t: SceneTip): { d: string; filled: boolean } {
+/**
+ * Tip outline in local coordinates (apex at the origin, pointing +x).
+ * Like PGF's arrows.meta, `length`/`width` are the *stroked* extent: the
+ * outline is drawn inside by half a line width, and the apex is pulled back
+ * by its miter so the stroked point lands exactly on the path's end.
+ */
+export function tipPath(t: SceneTip): { d: string; filled: boolean; strokeScale?: number } {
   const { length: L, width: W } = tipDims(t.spec, t.lineWidth);
   const open = !!t.spec.open;
+  const h = t.lineWidth / 2;
+  const meta = metaTipGeometry(t.spec.kind, L, W, t.lineWidth);
   switch (t.spec.kind) {
-    case "stealth": {
-      const inset = 0.325 * L;
-      return { d: `M0 0L${-L} ${W / 2}L${-L + inset} 0L${-L} ${-W / 2}Z`, filled: !open };
+    case "stealth":
+    case "triangle": {
+      // Exact PGF outline (see metaTipGeometry).
+      const pts = meta!.points;
+      return { d: `M${pts.map((p) => `${p.x} ${p.y}`).join("L")}Z`, filled: !open, strokeScale: meta!.lineWidth / t.lineWidth };
     }
-    case "latex":
-      return { d: `M0 0Q${-L * 0.45} ${W * 0.12} ${-L} ${W / 2}L${-L} ${-W / 2}Q${-L * 0.45} ${-W * 0.12} 0 0Z`, filled: !open };
-    case "triangle":
-      return { d: `M0 0L${-L} ${W / 2}L${-L} ${-W / 2}Z`, filled: !open };
+    case "latex": {
+      // PGF's Latex curve: control points from pgflibraryarrows.meta.
+      const { A = 0, B = 0, back = 0 } = meta!;
+      const X = (f: number) => back + f * A;
+      return {
+        d: `M${X(1)} 0C${X(0.877192)} ${0.077922 * B} ${X(0.337381)} ${0.51948 * B} ${back} ${B}L${back} ${-B}C${X(0.337381)} ${-0.51948 * B} ${X(0.877192)} ${-0.077922 * B} ${X(1)} 0Z`,
+        filled: !open,
+        strokeScale: meta!.lineWidth / t.lineWidth,
+      };
+    }
+    case "to":
+    case "cmto": {
+      // `>`, `to` and `To` all draw PGF's Computer Modern Rightarrow (verified against
+      // dvisvgm output); the tip end is 0.5lw ahead of the curve's origin.
+      const lw = t.lineWidth;
+      const A = L - lw;
+      const B = W - lw;
+      const o = -h;
+      const P = (x: number, y: number) => `${o + x} ${y}`;
+      return {
+        d: `M${P(-A, B / 2)}C${P(-0.81731 * A, 0.2 * B)} ${P(-0.41019 * A, 0.0583333 * B)} ${P(0, 0)}C${P(-0.41019 * A, -0.0583333 * B)} ${P(-0.81731 * A, -0.2 * B)} ${P(-A, -B / 2)}`,
+        filled: false,
+      };
+    }
     case "bar":
       return { d: `M0 ${W / 2}L0 ${-W / 2}`, filled: false };
     case "circle": {
-      const r = L / 2;
-      return { d: `M0 0A${r} ${r} 0 1 0 ${-L} 0A${r} ${r} 0 1 0 0 0Z`, filled: !open };
+      const r = L / 2 - h;
+      return { d: `M${-h} 0A${r} ${r} 0 1 0 ${-L + h} 0A${r} ${r} 0 1 0 ${-h} 0Z`, filled: !open };
     }
     default:
       return { d: `M${-L} ${W / 2}Q${-L * 0.25} ${W * 0.08} 0 0Q${-L * 0.25} ${-W * 0.08} ${-L} ${-W / 2}`, filled: false };
@@ -120,9 +150,10 @@ export const PathView = memo(function PathView({ p }: { p: ScenePath }) {
               transform={`translate(${at.x} ${at.y}) rotate(${(-t.angle * 180) / Math.PI})`}
               fill={tp.filled ? st.stroke : "none"}
               stroke={st.stroke}
-              strokeWidth={t.lineWidth}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              strokeWidth={t.lineWidth * (tp.strokeScale ?? 1)}
+              strokeLinecap={tp.filled ? "butt" : "round"}
+              strokeLinejoin={tp.filled ? "miter" : "round"}
+              strokeMiterlimit={10}
               opacity={st.drawOpacity * st.opacity}
             />
           );

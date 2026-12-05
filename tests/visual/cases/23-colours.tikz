@@ -1,0 +1,7 @@
+% bbox: -1 -1 7 1
+\begin{tikzpicture}
+  \node[draw=red!50!black, fill=blue!30, minimum size=1cm] at (0,0) {A};
+  \node[draw=green!60!black, fill=yellow!40, minimum size=1cm, very thick] at (2,0) {B};
+  \node[fill=orange, minimum size=1cm] at (4,0) {C};
+  \draw[blue, thick] (5,-0.5) -- (6,0.5);
+\end{tikzpicture}

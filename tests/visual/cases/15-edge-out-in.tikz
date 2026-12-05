@@ -1,0 +1,7 @@
+% bbox: -1 -1.5 5 2
+\begin{tikzpicture}
+  \node[draw, minimum size=0.8cm] (a) at (0,0) {A};
+  \node[draw, minimum size=0.8cm] (b) at (4,0) {B};
+  \draw (a) to[out=90, in=90] (b);
+  \draw (a) to[out=-45, in=-135, looseness=1.5] (b);
+\end{tikzpicture}

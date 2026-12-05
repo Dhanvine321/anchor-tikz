@@ -1,0 +1,5 @@
+% bbox: -1.5 -1 5 1
+\begin{tikzpicture}
+  \node[draw, minimum width=2cm, minimum height=1cm] at (0,0) {A};
+  \node[draw, minimum size=1.5cm] at (3,0) {B};
+\end{tikzpicture}

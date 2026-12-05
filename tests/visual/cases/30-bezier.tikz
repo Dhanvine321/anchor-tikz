@@ -1,0 +1,5 @@
+% bbox: -0.5 -1.5 5 2
+\begin{tikzpicture}
+  \draw (0,0) .. controls (1,2) and (3,-2) .. (4,0);
+  \draw[thick] (0,-1) .. controls (2,0) .. (4,-1);
+\end{tikzpicture}

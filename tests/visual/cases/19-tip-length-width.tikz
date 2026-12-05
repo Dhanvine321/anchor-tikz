@@ -1,0 +1,5 @@
+% bbox: -0.5 -1 5 1
+\begin{tikzpicture}
+  \draw[-{Stealth[length=3mm, width=2mm]}] (0,0.4) -- (4,0.4);
+  \draw[-{Latex[length=4mm]}, thick] (0,-0.4) -- (4,-0.4);
+\end{tikzpicture}

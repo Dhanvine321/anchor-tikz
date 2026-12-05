@@ -1,0 +1,4 @@
+% bbox: -1.5 -1.5 1.5 1.5
+\begin{tikzpicture}
+  \node[draw, minimum size=1cm, label={[draw]above:L}, label={[draw]right:R}] {A};
+\end{tikzpicture}

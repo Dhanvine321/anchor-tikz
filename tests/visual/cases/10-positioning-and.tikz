@@ -1,0 +1,6 @@
+% bbox: -1 -3 5 2.5
+\begin{tikzpicture}
+  \node[draw, minimum size=1cm] (a) {A};
+  \node[draw, minimum size=1cm, below right=0.5cm and 2cm of a] (b) {B};
+  \node[draw, minimum size=1cm, above left=0.3cm and 0.2cm of b] (c) {C};
+\end{tikzpicture}
