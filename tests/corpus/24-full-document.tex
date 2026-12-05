@@ -1,0 +1,26 @@
+\documentclass{article}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta}
+\tikzset{
+  box/.style={draw, rounded corners, inner sep=6pt},
+  >={Stealth[round]}
+}
+\begin{document}
+\section{Pipeline}
+Here is the pipeline:
+
+\begin{center}
+\begin{tikzpicture}[node distance=1cm]
+  \node[box] (load) {Load};
+  \node[box, right=of load] (clean) {Clean};
+  \node[box, right=of clean] (fit) {Fit};
+  \draw[->] (load) -- (clean);
+  \draw[->] (clean) -- (fit);
+\end{tikzpicture}
+\end{center}
+
+And a second figure % with a comment mentioning \begin{tikzpicture}
+\begin{tikzpicture}
+  \draw (0,0) circle (1);
+\end{tikzpicture}
+\end{document}

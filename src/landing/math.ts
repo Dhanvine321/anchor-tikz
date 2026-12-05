@@ -11,7 +11,7 @@ export function tex(src: string, displayMode = false): string {
 
 /** Render a node label written TikZ-style: text with optional $…$ math segments. */
 export function texLabel(label: string): string {
-  if (!label.includes("$")) return tex(`\text{${label}}`);
+  if (!label.includes("$")) return tex(String.raw`\text{${label}}`);
   const inner = label.replace(/\$([^$]*)\$/g, "$1");
   return tex(inner);
 }

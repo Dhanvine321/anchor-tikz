@@ -1,0 +1,9 @@
+\usetikzlibrary{calc}
+\begin{tikzpicture}
+  \node[draw] (a) at (0,0) {A};
+  \node[draw] (b) at (4,2) {B};
+  \draw (a) -- (b);
+  \node[fill=white] at ($(a)!0.5!(b)$) {mid};
+  \node[circle, draw] (c) at ($(b.east)+(1,0)$) {C};
+  \draw[->] ($(a)+(0,-1)$) -- ($(b)+(0,-1)$);
+\end{tikzpicture}

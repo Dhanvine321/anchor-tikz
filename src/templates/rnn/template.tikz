@@ -1,0 +1,35 @@
+% Recurrent network unrolled over three time steps.
+% Libraries: positioning, arrows.meta
+\tikzset{
+  cell/.style={draw, rounded corners=3pt, fill=blue!15, minimum width=1.4cm, minimum height=1cm},
+  io/.style={circle, draw, minimum size=0.9cm, inner sep=0pt},
+  flow/.style={-{Stealth[length=2mm]}}
+}
+\begin{tikzpicture}[node distance=1.2cm]
+  \node[cell] (h1) {$h_{t-1}$};
+  \node[cell, right=1.5cm of h1] (h2) {$h_t$};
+  \node[cell, right=1.5cm of h2] (h3) {$h_{t+1}$};
+
+  \node[io, fill=green!20, below=of h1] (x1) {$x_{t-1}$};
+  \node[io, fill=green!20, below=of h2] (x2) {$x_t$};
+  \node[io, fill=green!20, below=of h3] (x3) {$x_{t+1}$};
+
+  \node[io, fill=orange!20, above=of h1] (y1) {$y_{t-1}$};
+  \node[io, fill=orange!20, above=of h2] (y2) {$y_t$};
+  \node[io, fill=orange!20, above=of h3] (y3) {$y_{t+1}$};
+
+  \node[left=1.2cm of h1] (start) {$\cdots$};
+  \node[right=1.2cm of h3] (end) {$\cdots$};
+
+  % Inputs, outputs and the recurrent state W_hh.
+  \draw[flow] (x1) -- node[right] {$U$} (h1);
+  \draw[flow] (x2) -- node[right] {$U$} (h2);
+  \draw[flow] (x3) -- node[right] {$U$} (h3);
+  \draw[flow] (h1) -- node[right] {$V$} (y1);
+  \draw[flow] (h2) -- node[right] {$V$} (y2);
+  \draw[flow] (h3) -- node[right] {$V$} (y3);
+  \draw[flow] (start) -- (h1);
+  \draw[flow] (h1) -- node[above] {$W$} (h2);
+  \draw[flow] (h2) -- node[above] {$W$} (h3);
+  \draw[flow] (h3) -- (end);
+\end{tikzpicture}

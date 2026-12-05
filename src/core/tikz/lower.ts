@@ -616,6 +616,8 @@ class Lowerer {
     }
     if (lastOp || conns.length === 0) return false;
 
+    // Tips: `edge` connections are separate paths (own tips); the rest form one path.
+    const pathConns = conns.map((c, i) => (c.op.kind === "to" && c.op.via === "edge" ? -1 : i)).filter((i) => i >= 0);
     conns.forEach((c, idx) => {
       const fv = c.from.value as Extract<CoordValue, { kind: "node" }>;
       const tv = c.to.value as Extract<CoordValue, { kind: "node" }>;
@@ -631,6 +633,7 @@ class Lowerer {
         to,
         route,
         via: c.op.kind === "op" ? c.op.op : (c.op as { via: "to" | "edge" }).via,
+        tips: pathConns.includes(idx) && pathConns.length > 1 ? { start: idx === pathConns[0], end: idx === pathConns[pathConns.length - 1] } : undefined,
         command: st.command,
         options: pathOpts,
         connOptions,
@@ -723,6 +726,15 @@ class Lowerer {
   relativePlacement(options: OptionEntry[]): Placement | null {
     for (let k = options.length - 1; k >= 0; k--) {
       const e = options[k];
+      // Legacy `below of=a` (no positioning library): centre-to-centre at node distance.
+      const legacy = /^(.+?) of$/.exec(e.key);
+      if (legacy && DIRECTIONS.includes(legacy[1] as Direction) && e.value) {
+        const t = stripBraces(e.value);
+        const tv = parseCoordValue(t, 0, t.length);
+        const id = tv.kind === "node" ? this.names.get(tv.name) : undefined;
+        if (tv.kind === "node" && id) return { kind: "relative", direction: legacy[1] as Direction, of: { node: id, anchor: tv.anchor }, onGrid: true, legacy: true, entry: e.src };
+        continue;
+      }
       if (!DIRECTIONS.includes(e.key as Direction) || !e.value) continue;
       const m = /^(.*?)\s*\bof\s+(.+)$/s.exec(stripBraces(e.value));
       if (!m) continue;
@@ -862,6 +874,8 @@ export function expandForeachList(text: string, nVars: number): string[][] {
             v += step;
           }
         }
+        // `a,...,a`: the end value equals the start, which is already in the list.
+        if (Number(raw[i + 1]) === Number(out[out.length - 1])) i++;
         continue;
       }
     }

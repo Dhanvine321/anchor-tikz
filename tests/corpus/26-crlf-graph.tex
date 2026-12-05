@@ -1,0 +1,7 @@
+% graph with CRLF endings
+\begin{tikzpicture}
+  \node[circle, draw] (u) at (0,0) {u}; % left
+  \node[circle, draw] (v) at (2,0) {v};
+  \node[circle, draw, above right=1cm and 0.5cm of u] (w) {w};
+  \draw (u) -- (v) -- (w) -- (u);
+\end{tikzpicture}

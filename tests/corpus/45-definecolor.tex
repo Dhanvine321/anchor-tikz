@@ -1,0 +1,9 @@
+\definecolor{brand}{HTML}{E4572E}
+\colorlet{soft}{brand!20}
+\begin{tikzpicture}
+  \node[draw=brand, fill=soft, thick] (a) at (0,0) {brand};
+  \node[draw=brand!50!black, fill=-soft] (b) at (2.5,0) {mix};
+  \node[fill=blue!30!green!50, text=white] (c) at (5,0) {chain};
+  \draw[brand, ->] (a) -- (b);
+  \draw[brand!60, ->] (b) -- (c);
+\end{tikzpicture}

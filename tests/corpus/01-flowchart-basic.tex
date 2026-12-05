@@ -1,0 +1,18 @@
+\tikzset{
+  startstop/.style={rectangle, rounded corners, minimum width=3cm, minimum height=1cm, draw, fill=red!30},
+  process/.style={rectangle, minimum width=3cm, minimum height=1cm, draw, fill=orange!30},
+  decision/.style={diamond, minimum width=3cm, minimum height=1cm, draw, fill=green!30},
+  arrow/.style={thick, ->, >=stealth}
+}
+\begin{tikzpicture}[node distance=2cm]
+  \node[startstop] (start) {Start};
+  \node[process, below of=start] (pro1) {Process 1};
+  \node[decision, below of=pro1, yshift=-0.5cm] (dec1) {Decision 1};
+  \node[process, right of=dec1, xshift=2cm] (pro2b) {Process 2b};
+  \node[startstop, below of=dec1, yshift=-0.5cm] (stop) {Stop};
+  \draw[arrow] (start) -- (pro1);
+  \draw[arrow] (pro1) -- (dec1);
+  \draw[arrow] (dec1) -- node[anchor=east] {yes} (stop);
+  \draw[arrow] (dec1) -- node[anchor=south] {no} (pro2b);
+  \draw[arrow] (pro2b) |- (pro1);
+\end{tikzpicture}

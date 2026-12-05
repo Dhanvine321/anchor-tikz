@@ -1,0 +1,8 @@
+\usetikzlibrary{matrix}
+\begin{tikzpicture}
+  \matrix (m) [matrix of math nodes, row sep=1em, column sep=1em] {
+    a & b \\
+    c & d \\
+  };
+  \draw[->] (m-1-1) -- (m-2-2);
+\end{tikzpicture}

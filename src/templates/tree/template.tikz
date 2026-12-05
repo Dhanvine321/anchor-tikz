@@ -1,0 +1,24 @@
+% Binary search tree, placed with on-grid positioning.
+% Libraries: positioning
+\tikzset{
+  vertex/.style={circle, draw, fill=blue!10, minimum size=0.8cm, inner sep=0pt},
+  leaf/.style={vertex, fill=green!15}
+}
+\begin{tikzpicture}[on grid]
+  \node[vertex] (root) {8};
+  \node[vertex, below left=1.3cm and 2cm of root] (l) {3};
+  \node[vertex, below right=1.3cm and 2cm of root] (r) {10};
+  \node[leaf, below left=1.3cm and 1cm of l] (ll) {1};
+  \node[vertex, below right=1.3cm and 1cm of l] (lr) {6};
+  \node[leaf, below right=1.3cm and 1cm of r] (rr) {14};
+  \node[leaf, below left=1.3cm and 0.6cm of lr] (lrl) {4};
+  \node[leaf, below right=1.3cm and 0.6cm of lr] (lrr) {7};
+
+  \draw (root) -- (l);
+  \draw (root) -- (r);
+  \draw (l) -- (ll);
+  \draw (l) -- (lr);
+  \draw (r) -- (rr);
+  \draw (lr) -- (lrl);
+  \draw (lr) -- (lrr);
+\end{tikzpicture}

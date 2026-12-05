@@ -1,0 +1,1 @@
+{ "id": "cnn", "title": "CNN block", "category": "Neural networks", "description": "Convolution and pooling stages with tensor-shape labels.", "tags": ["neural network", "convolution", "cnn"] }

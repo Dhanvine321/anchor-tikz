@@ -1,0 +1,1 @@
+{ "id": "flowchart", "title": "Flowchart", "category": "General", "description": "Start, input, process, decision and a feedback loop.", "tags": ["flowchart", "algorithm", "process"], "notes": "The trapezium input shape is drawn as a rectangle on Anchor's canvas; it compiles as a trapezium." }

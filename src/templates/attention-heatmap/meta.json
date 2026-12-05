@@ -1,0 +1,1 @@
+{ "id": "attention-heatmap", "title": "Attention heat map", "category": "Neural networks", "description": "A 4x4 attention matrix with token labels, generated with \\foreach.", "tags": ["neural network", "attention", "heat map"] }

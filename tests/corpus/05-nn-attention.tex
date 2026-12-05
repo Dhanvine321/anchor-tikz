@@ -1,0 +1,21 @@
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=2pt, minimum width=2.4cm, minimum height=7mm, fill=#1},
+    box/.default=white,
+    node distance=5mm and 8mm,
+    >={Stealth[length=2mm]}]
+  \node[box=orange!20] (matmul1) {MatMul};
+  \node[box=yellow!30, above=of matmul1] (scale) {Scale};
+  \node[box=gray!20, above=of scale] (mask) {Mask (opt.)};
+  \node[box=green!20, above=of mask] (softmax) {SoftMax};
+  \node[box=orange!20, above=of softmax] (matmul2) {MatMul};
+  \node[below left=of matmul1] (Q) {$Q$};
+  \node[below right=of matmul1] (K) {$K$};
+  \node[right=2cm of softmax] (V) {$V$};
+  \draw[->] (Q) -- (matmul1);
+  \draw[->] (K) -- (matmul1);
+  \draw[->] (matmul1) -- (scale);
+  \draw[->] (scale) -- (mask);
+  \draw[->] (mask) -- (softmax);
+  \draw[->] (softmax) -- (matmul2);
+  \draw[->] (V) |- (matmul2);
+\end{tikzpicture}

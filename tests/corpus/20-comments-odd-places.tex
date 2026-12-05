@@ -1,0 +1,16 @@
+\begin{tikzpicture}[% picture options
+    node distance=1.5cm, % spacing
+    % >=Stealth,
+    every node/.style={draw}% no space before
+  ]
+  \node (a) {A}; % first
+  \node[% options start
+        right=of a, % placed right
+        fill=red!10 % fill
+       ] (b) {B};
+  \draw[->] (a) % from a
+    -- % straight
+    (b); % to b
+  % \node (ghost) {never parsed};
+  \node[below=of a] (c) {100\% sure};
+\end{tikzpicture}

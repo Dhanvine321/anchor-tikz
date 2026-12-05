@@ -1,0 +1,11 @@
+\begin{tikzpicture}[every node/.style={circle, draw, minimum size=8mm}]
+  \node (a) at (0,0) {a};
+  \node (b) at (2,1) {b};
+  \node (c) at (2,-1) {c};
+  \node (d) at (4,0) {d};
+  \node (e) at (6,0) {e};
+  \path (a) edge (b) edge (c)
+        (b) edge (c) edge (d)
+        (c) edge (d)
+        (d) edge (e);
+\end{tikzpicture}

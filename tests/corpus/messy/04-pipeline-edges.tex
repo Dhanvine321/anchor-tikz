@@ -1,0 +1,9 @@
+\begin{tikzpicture}
+\node[draw, rounded corners, fill=green!15] (n1) at (0,0) {Load};
+\node[draw, rounded corners, fill=green!15] (n2) at (3,0) {Parse};
+\node[draw, rounded corners, fill=green!15] (n3) at (6,0) {Lower};
+\node[draw, rounded corners, fill=orange!20] (n4) at (6,-2) {Layout};
+\draw[->] (n1) -- (n2);
+\draw[->] (n2) -- (n3);
+\draw[->] (n3) -- (n4);
+\end{tikzpicture}

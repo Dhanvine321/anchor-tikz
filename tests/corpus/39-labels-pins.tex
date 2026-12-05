@@ -1,0 +1,7 @@
+\begin{tikzpicture}
+  \node[circle, draw, label=above:$x$] (a) at (0,0) {};
+  \node[circle, draw, label={[red]below:{a, b}}] (b) at (2,0) {};
+  \node[circle, draw, label=30:corner, label=210:{$\alpha$}] (c) at (4,0) {};
+  \node[circle, fill, inner sep=1.5pt, pin=above right:point] (p) at (6,0) {};
+  \node[draw, label=default label] (d) at (8,0) {D};
+\end{tikzpicture}

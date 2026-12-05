@@ -1,0 +1,9 @@
+\begin{tikzpicture}
+\node[draw, rectangle, minimum width=2.5cm] (a) at (0,0) {Read input};
+\node[draw, rectangle, minimum width=2.5cm] (b) at (0,-1.5) {Compute};
+\node[draw, diamond, aspect=2] (c) at (0,-3.2) {OK?};
+\node[draw, rectangle, minimum width=2.5cm] (d) at (0,-5) {Write output};
+\draw[->] (a) -- (b);
+\draw[->] (b) -- (c);
+\draw[->] (c) -- node[right]{yes} (d);
+\end{tikzpicture}

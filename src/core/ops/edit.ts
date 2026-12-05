@@ -732,3 +732,32 @@ export function pasteText(doc: ParsedDoc, text: string): TextEdit[] {
 }
 
 export { optionText };
+
+/* ── placement editing (Properties panel) ───────────────────────────────── */
+
+/** Sets `dir=dist of target` on a node, replacing whatever placement it had. */
+export function setRelativePlacement(doc: ParsedDoc, id: Id, direction: string, distance: string, target: string): OpResult {
+  const n = doc.byId.get(id);
+  if (!n || n.type !== "node" || n.readonly) return { error: "This node's position is set by code." };
+  if (!doc.diagram.names.has(target)) return { error: `No node named '${target}'.` };
+  const targetId = doc.diagram.names.get(target)!;
+  const tgt = doc.byId.get(targetId);
+  if (tgt && tgt.src.stmt.from > n.src.stmt.from) return { error: `'${target}' is defined after this node; TikZ needs it defined first.` };
+  const entry = `${direction}=${distance.trim() ? `${distance.trim()} ` : ""}of ${target}`;
+  if (n.placement.kind === "relative" && n.placement.entry) return minimalEdit(doc.source, n.placement.entry.from, n.placement.entry.to, entry);
+  return replacePlacement(doc, n, entry, null);
+}
+
+/** Sets an absolute `at (x,y)` (text values, user units), replacing any relation. */
+export function setAbsolutePlacement(doc: ParsedDoc, id: Id, x: string, y: string): OpResult {
+  const n = doc.byId.get(id);
+  if (!n || n.type !== "node" || n.readonly) return { error: "This node's position is set by code." };
+  const src = doc.source;
+  const p = n.placement;
+  if (p.kind === "at" && p.point?.kind === "xy" && p.point.src?.value.kind === "xy") {
+    const v = p.point.src.value;
+    return [...minimalEdit(src, v.xRange.from, v.xRange.to, x), ...minimalEdit(src, v.yRange.from, v.yRange.to, y)];
+  }
+  if (p.kind === "at" && n.src.at) return minimalEdit(src, n.src.at.from, n.src.at.to, `(${x},${y})`);
+  return absolutizeTo(doc, n, `(${x},${y})`);
+}

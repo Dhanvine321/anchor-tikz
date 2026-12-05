@@ -1,0 +1,24 @@
+% Classic flowchart with a decision and a loop back.
+% Libraries: positioning, arrows.meta, shapes.geometric
+\tikzset{
+  terminal/.style={draw, rounded corners=3mm, fill=red!15, minimum width=2.6cm, minimum height=0.8cm},
+  process/.style={draw, fill=blue!10, minimum width=2.6cm, minimum height=0.8cm},
+  decision/.style={draw, diamond, aspect=2, fill=green!15, inner sep=1pt},
+  io/.style={draw, trapezium, trapezium left angle=70, trapezium right angle=110, fill=orange!15, minimum height=0.8cm},
+  flow/.style={-{Stealth[length=2mm]}}
+}
+\begin{tikzpicture}[node distance=0.9cm]
+  \node[terminal] (start) {Start};
+  \node[io, below=of start] (read) {Read data};
+  \node[process, below=of read] (train) {Train model};
+  \node[decision, below=of train] (good) {Loss $<\varepsilon$?};
+  \node[process, right=1.5cm of good] (tune) {Tune learning rate};
+  \node[terminal, below=of good] (stop) {Stop};
+
+  \draw[flow] (start) -- (read);
+  \draw[flow] (read) -- (train);
+  \draw[flow] (train) -- (good);
+  \draw[flow] (good) -- node[right] {yes} (stop);
+  \draw[flow] (good) -- node[above] {no} (tune);
+  \draw[flow] (tune) |- (train);
+\end{tikzpicture}

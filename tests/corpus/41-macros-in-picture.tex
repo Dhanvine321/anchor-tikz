@@ -1,0 +1,8 @@
+\begin{tikzpicture}
+  \def\w{3}
+  \newcommand{\mybox}[1]{\node[draw] at (#1,0) {#1};}
+  \pgfmathsetmacro{\h}{\w/2}
+  \draw (0,0) rectangle (\w,\h);
+  \mybox{1}
+  \node at (1.5,0.75) {center};
+\end{tikzpicture}

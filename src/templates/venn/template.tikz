@@ -1,0 +1,16 @@
+% Three-set Venn diagram with translucent fills.
+% Libraries: positioning
+\tikzset{
+  set/.style={circle, draw, minimum size=3.2cm, fill opacity=0.35, text opacity=1, on grid},
+  set label/.style={font=\large}
+}
+\begin{tikzpicture}
+  \node[set, fill=red!60] (A) {};
+  \node[set, fill=blue!60, right=1.8cm of A] (B) {};
+  \node[set, fill=green!60, below right=1.5cm and 0.9cm of A] (C) {};
+
+  \node[set label, above left=1.1cm and 1cm of A, on grid] (la) {$A$};
+  \node[set label, above right=1.1cm and 1cm of B, on grid] (lb) {$B$};
+  \node[set label, below=1.9cm of C, on grid] (lc) {$C$};
+  \node[below right=0.5cm and 0.9cm of A, on grid] (abc) {$A \cap B \cap C$};
+\end{tikzpicture}

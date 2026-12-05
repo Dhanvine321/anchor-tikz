@@ -1,0 +1,11 @@
+\begin{tikzpicture}[on grid, node distance=1.5cm and 2cm,
+    v/.style={circle, draw, fill=white, minimum size=7mm}]
+  \node[v] (r) {$r$};
+  \node[v, below left=of r] (a) {$a$};
+  \node[v, below right=of r] (b) {$b$};
+  \node[v, below=of a] (c) {$c$};
+  \node[v, below=of b] (d) {$d$};
+  \draw (r) -- (a) (r) -- (b);
+  \draw (a) -- (c);
+  \draw (b) -- (d);
+\end{tikzpicture}

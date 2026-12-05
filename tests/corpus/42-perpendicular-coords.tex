@@ -1,0 +1,9 @@
+\begin{tikzpicture}
+  \node[draw] (a) at (0,0) {A};
+  \node[draw] (b) at (3,2) {B};
+  \node[draw] (c) at (5,-1) {C};
+  \draw[->] (a) -- (a -| b);
+  \draw[dashed] (a -| b) -- (b);
+  \fill[red] (c |- b) circle (2pt);
+  \draw[->] (a) |- (c);
+\end{tikzpicture}

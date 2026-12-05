@@ -14,7 +14,8 @@
  */
 import type { ParsedDoc, TextEdit } from "../document";
 import type { Id, IREdge, IRNode, Item, OptionEntry, Route } from "../ir";
-import { invert } from "../layout/layout";
+import { anchorPoint } from "../layout/geometry";
+import { invert, OPPOSITE_ANCHOR } from "../layout/layout";
 import type { SceneNode } from "../layout/scene";
 import { fmt, PT_PER, type Length } from "../tikz/units";
 import { lineStart, optionText, slugName, uniqueName } from "../ops/text";
@@ -23,6 +24,9 @@ const CM = PT_PER.cm;
 const EPS = 0.01 * CM;
 const TRANSFORM_KEYS = new Set(["shift", "xshift", "yshift", "scale", "xscale", "yscale", "rotate", "x", "y", "transform shape"]);
 const PLACEMENT_KEYS = new Set(["name", "at", "above", "below", "left", "right", "above left", "above right", "below left", "below right", "anchor", "on grid", "node distance"]);
+const DIRECTION_KEYS = new Set(["above", "below", "left", "right", "above left", "above right", "below left", "below right"]);
+// Shifts are baked into the emitted `at`, so they must not be emitted again (else applied twice).
+const SHIFT_KEYS = new Set(["xshift", "yshift", "shift"]);
 const ROUTE_KEYS = new Set(["bend left", "bend right", "out", "in", "looseness"]);
 
 type Unit =
@@ -107,7 +111,14 @@ export function clean(doc: ParsedDoc): string {
     return out;
   };
   const visual = (n: IRNode): string[] => {
-    const own = n.options.filter((o) => !PLACEMENT_KEYS.has(o.key) && !(o.value && /\bof\b/.test(o.value)));
+    const rel = n.placement.kind === "relative";
+    const own = n.options.filter((o) => {
+      if (o.value && /\bof\b/.test(o.value)) return false;
+      if (/ of$/.test(o.key)) return false; // legacy `below of=`, re-emitted as positioning
+      // `node[above] at (p)` anchors the node: keep it unless positioning replaced it.
+      if (!rel && DIRECTION_KEYS.has(o.key) && o.value === undefined) return true;
+      return !PLACEMENT_KEYS.has(o.key) && !SHIFT_KEYS.has(o.key);
+    });
     const fromScope = scopeOpts(n.scope).flatMap((o) => (o.key === "every node/.style" || o.key === "nodes" ? [] : [o]));
     // keep `anchor=` only when it isn't produced by positioning
     const anchor = n.placement.kind !== "relative" ? n.options.filter((o) => o.key === "anchor") : [];
@@ -151,13 +162,20 @@ export function clean(doc: ParsedDoc): string {
   const existingRelative = nodeUnits.some((u) => u.node.placement.kind === "relative");
   type Placed = { opts: string[]; at?: string };
   const placements = new Map<Id, Placed>();
-  const order = hasVerbatim ? nodeUnits : [...nodeUnits].sort((a, b) => readingOrder(doc, a.node.id, b.node.id));
+  const order = hasVerbatim ? nodeUnits : topoOrder([...nodeUnits].sort((a, b) => readingOrder(doc, a.node.id, b.node.id)));
   const t = doc.scene.transforms.get("")!;
   for (const u of order) {
     const n = u.node;
     const sn = doc.scene.nodes.get(n.id);
     const pl = n.placement;
-    if (pl.kind === "relative") {
+    if (pl.kind === "relative" && pl.legacy && sn) {
+      const t0 = doc.scene.nodes.get(pl.of.node);
+      const dx = t0 ? Math.abs(sn.center.x - t0.center.x) / CM : 0;
+      const dy = t0 ? Math.abs(sn.center.y - t0.center.y) / CM : 0;
+      const diag = pl.direction.includes(" ");
+      const dist = diag ? `${fmt(dy)}cm and ${fmt(dx)}cm` : `${fmt(pl.direction === "left" || pl.direction === "right" ? dx : dy)}cm`;
+      placements.set(n.id, { opts: [`${pl.direction}=${dist} of ${nameOf(pl.of.node)}`, "on grid"] });
+    } else if (pl.kind === "relative") {
       const dist = pl.distance?.length ? `${pl.distance.map(len).join(" and ")} ` : "";
       const tgt = `${nameOf(pl.of.node)}${pl.of.anchor ? `.${pl.of.anchor}` : ""}`;
       const extra = n.options.some((o) => o.key === "on grid") ? ["on grid"] : [];
@@ -169,7 +187,8 @@ export function clean(doc: ParsedDoc): string {
     } else if (sn) {
       // Infer from geometry against earlier-emitted nodes.
       let best: { dir: string; d: number; ref: Id; score: number } | null = null;
-      if (!existingRelative && !n.scope) {
+      const special = !!(sn.style.anchor || sn.style.placeDir || sn.style.shiftX || sn.style.shiftY);
+      if (!existingRelative && !n.scope && !special) {
         for (const e of emitted) {
           const dx = sn.center.x - e.sn.center.x;
           const dy = sn.center.y - e.sn.center.y;
@@ -192,9 +211,11 @@ export function clean(doc: ParsedDoc): string {
         inferred.push({ dir: best.dir, d: best.d });
         placements.set(n.id, { opts: [`${best.dir}=@D${fmt(best.d / CM)}@ of ${nameOf(best.ref)}`] });
       } else {
-        const anchorName = n.options.find((o) => o.key === "anchor")?.value;
-        const p = n.placement.kind === "at" && n.placement.point === null && !n.scope ? null : sn.center;
-        if (p && !anchorName) {
+        const anchorName = sn.style.anchor ?? (sn.style.placeDir ? OPPOSITE_ANCHOR[sn.style.placeDir] : "center");
+        const off = anchorPoint({ ...sn, center: { x: 0, y: 0 } }, anchorName);
+        const atPt = { x: sn.center.x + off.x, y: sn.center.y + off.y };
+        const p = n.placement.kind === "at" && n.placement.point === null && !n.scope && !special ? null : atPt;
+        if (p) {
           const l = invert(t, p);
           const x = fmt(l.x / t.xUnit);
           const y = fmt(l.y / t.yUnit);
@@ -326,6 +347,27 @@ export function clean(doc: ParsedDoc): string {
   }
   lines.push("\\end{tikzpicture}");
   return lines.join("\n") + "\n";
+}
+
+/** Reading order, but never before the nodes a node's placement refers to. */
+function topoOrder<T extends { node: IRNode }>(sorted: T[]): T[] {
+  const ids = new Set(sorted.map((u) => u.node.id));
+  const deps = (n: IRNode): Id[] => {
+    const p = n.placement;
+    if (p.kind === "relative") return [p.of.node];
+    if (p.kind === "at" && p.point && (p.point.kind === "node" || p.point.kind === "offset")) return [p.point.ref.node];
+    return [];
+  };
+  const done = new Set<Id>();
+  const out: T[] = [];
+  const rest = [...sorted];
+  while (rest.length) {
+    const i = rest.findIndex((u) => deps(u.node).every((d) => done.has(d) || !ids.has(d)));
+    const u = rest.splice(i < 0 ? 0 : i, 1)[0];
+    out.push(u);
+    done.add(u.node.id);
+  }
+  return out;
 }
 
 function routeOption(r: Route): string {

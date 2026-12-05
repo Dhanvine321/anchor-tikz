@@ -1,0 +1,479 @@
+"use client";
+import "katex/dist/katex.min.css";
+import "./editor.css";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import {
+  Circle,
+  Code2,
+  Copy,
+  Download,
+  FileCode2,
+  FilePlus2,
+  FolderOpen,
+  Hand,
+  Image as ImageIcon,
+  Keyboard,
+  LayoutTemplate,
+  Link2,
+  Maximize,
+  MousePointer2,
+  MoveUpRight,
+  PenLine,
+  Redo2,
+  Settings,
+  Sparkles,
+  Spline,
+  Square,
+  Type,
+  Undo2,
+  Wand2,
+} from "lucide-react";
+import { cleanEdits } from "@/core/codegen/clean";
+import { Button, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Tab, TabList, TabPanel, Tabs, Tip, TooltipProvider } from "@/components/ui";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { cn } from "@/lib/cn";
+import { Canvas } from "./canvas/Canvas";
+import { CodePane } from "./code/CodePane";
+import { AiDialog, ImportDialog, MlpDialog, ProjectsDialog, SettingsDialog, ShortcutsDialog, TemplatesDialog } from "./dialogs";
+import { download, fileBase, snippet, standalone, toPng, toSvg, withPreamble } from "./export";
+import { clearMeasureCache } from "./measure";
+import { Properties } from "./panels/Properties";
+import { Styles } from "./panels/Styles";
+import { listProjects, loadProject, newId, readPref, readShareHash, saveProject, shareUrl, writePref } from "./persist";
+import { useShortcuts } from "./shortcuts";
+import { useEditor, type Tool } from "./store";
+import { loadTemplate } from "./templates";
+import { fitView, zoomBy } from "./viewport";
+
+export const STARTER = String.raw`\tikzset{
+  block/.style={draw, rounded corners=2pt, fill=blue!8, minimum width=2cm, minimum height=9mm},
+}
+\begin{tikzpicture}[node distance=1.5cm, >=Stealth]
+  % Drag a node: Anchor rewrites the relationship, not coordinates.
+  \node[block] (input) {Input $x$};
+  \node[block, right=of input] (hidden) {$\sigma(Wx+b)$};
+  \node[block, right=of hidden] (output) {Output $\hat{y}$};
+  \draw[->] (input) -- (hidden);
+  \draw[->] (hidden) -- (output);
+\end{tikzpicture}
+`;
+
+const TOOLS: { id: Tool; icon: React.ComponentType<{ className?: string }>; label: string; key: string }[] = [
+  { id: "select", icon: MousePointer2, label: "Select", key: "V" },
+  { id: "node", icon: Type, label: "Node / text", key: "N" },
+  { id: "rect", icon: Square, label: "Rectangle node", key: "R" },
+  { id: "circle", icon: Circle, label: "Circle node", key: "C" },
+  { id: "edge", icon: MoveUpRight, label: "Edge (drag node → node)", key: "E" },
+  { id: "line", icon: PenLine, label: "Path / line", key: "L" },
+  { id: "bezier", icon: Spline, label: "Bézier curve", key: "B" },
+  { id: "pan", icon: Hand, label: "Pan", key: "H / Space" },
+];
+
+export default function EditorApp() {
+  useShortcuts();
+  const [ready, setReady] = useState(false);
+
+  // Initial load: share link → template → last project → starter.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const s = useEditor.getState();
+      const shared = readShareHash(location.hash);
+      const tpl = new URLSearchParams(location.search).get("template");
+      if (shared) {
+        s.load(shared.source, { name: shared.name, id: newId() });
+        history.replaceState(null, "", "/editor");
+      } else if (tpl) {
+        const t = loadTemplate(tpl);
+        if (t) s.load(t.source, { name: t.title, id: newId() });
+        else s.load(STARTER, { name: "Untitled diagram", id: newId() });
+        history.replaceState(null, "", "/editor");
+      } else {
+        const last = (await listProjects())[0];
+        const p = last ? await loadProject(last.id) : null;
+        if (cancelled) return;
+        if (p) s.load(p.source, { name: p.name, id: p.id });
+        else s.load(STARTER, { name: "Untitled diagram", id: newId() });
+      }
+      setReady(true);
+      requestAnimationFrame(() => fitView());
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Re-measure labels once fonts (KaTeX) finish loading.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const again = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        clearMeasureCache();
+        useEditor.getState().rebuild();
+      }, 50);
+    };
+    document.fonts?.ready.then(again);
+    document.fonts?.addEventListener?.("loadingdone", again);
+    return () => document.fonts?.removeEventListener?.("loadingdone", again);
+  }, []);
+
+  // Autosave (debounced) to IndexedDB.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const unsub = useEditor.subscribe((s, prev) => {
+      if (!s.projectId || (s.source === prev.source && s.projectName === prev.projectName)) return;
+      clearTimeout(t);
+      t = setTimeout(() => void saveProject({ id: s.projectId, name: s.projectName, source: s.source }), 600);
+    });
+    return () => {
+      unsub();
+      clearTimeout(t);
+    };
+  }, []);
+
+  return (
+    <TooltipProvider>
+      <div className="flex h-dvh flex-col overflow-hidden bg-paper text-ink">
+        <TopBar />
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <ToolRail />
+          <Workspace ready={ready} />
+        </div>
+        <StatusBar />
+        <Toast />
+        <Dialogs />
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function Workspace({ ready }: { ready: boolean }) {
+  const [width, setWidth] = useState(440);
+  const [tab, setTab] = useState("code");
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  useEffect(() => {
+    setWidth(readPref("panelWidth", 440));
+    setTab(readPref("panelTab", "code"));
+  }, []);
+  // Selecting something on the canvas surfaces its properties if code isn't open.
+  const selection = useEditor((s) => s.selection);
+  useEffect(() => {
+    if (selection.length && tab === "styles") setTab("properties");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection]);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+      <main className="relative min-h-[45vh] min-w-0 flex-1 md:min-h-0" aria-label="Canvas">
+        {ready && <Canvas />}
+        <ZoomControls />
+      </main>
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize panel"
+        tabIndex={0}
+        className="hidden w-1.5 shrink-0 cursor-col-resize border-l border-rule bg-paper-2 hover:bg-accent/30 md:block"
+        onPointerDown={(e) => {
+          (e.target as HTMLElement).setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, w: width };
+        }}
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          const w = Math.min(900, Math.max(300, drag.current.w - (e.clientX - drag.current.x)));
+          setWidth(w);
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+          writePref("panelWidth", width);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") setWidth((w) => Math.min(900, w + 20));
+          if (e.key === "ArrowRight") setWidth((w) => Math.max(300, w - 20));
+        }}
+      />
+      <aside className="flex h-[45vh] min-h-0 shrink-0 flex-col border-t border-rule bg-paper md:h-auto md:w-[var(--panel-w)] md:border-t-0" style={{ ["--panel-w" as string]: `${width}px` }}>
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v);
+            writePref("panelTab", v);
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <TabList>
+            <Tab value="code">Code</Tab>
+            <Tab value="properties">Properties</Tab>
+            <Tab value="styles">Styles</Tab>
+          </TabList>
+          <TabPanel value="code" forceMount className="min-h-0 flex-1 data-[state=inactive]:hidden">
+            {ready && <CodePane />}
+          </TabPanel>
+          <TabPanel value="properties" className="min-h-0 flex-1 overflow-auto">
+            <Properties />
+          </TabPanel>
+          <TabPanel value="styles" className="min-h-0 flex-1 overflow-auto">
+            <Styles />
+          </TabPanel>
+        </Tabs>
+      </aside>
+    </div>
+  );
+}
+
+function ZoomControls() {
+  const zoom = useEditor((s) => s.view.zoom);
+  return (
+    <div className="absolute bottom-3 right-3 flex items-center gap-0.5 rounded-lg border border-[#d8d3c5] bg-white/95 p-0.5 text-[#14213d] shadow-sm">
+      <button className="size-7 rounded hover:bg-black/5" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}>
+        −
+      </button>
+      <button className="h-7 min-w-12 rounded px-1 font-mono text-[11px] hover:bg-black/5" aria-label="Zoom to fit" onClick={() => fitView()}>
+        {Math.round((zoom / 1.6) * 100)}%
+      </button>
+      <button className="size-7 rounded hover:bg-black/5" aria-label="Zoom in" onClick={() => zoomBy(1.2)}>
+        +
+      </button>
+      <Tip label="Zoom to fit" shortcut="Ctrl 0" side="top">
+        <button className="flex size-7 items-center justify-center rounded hover:bg-black/5" aria-label="Fit diagram" onClick={() => fitView()}>
+          <Maximize className="size-3.5" />
+        </button>
+      </Tip>
+    </div>
+  );
+}
+
+function ToolRail() {
+  const tool = useEditor((s) => s.tool);
+  return (
+    <nav aria-label="Tools" className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-rule bg-paper p-1 md:flex-col md:border-b-0 md:border-r">
+      {TOOLS.map((t) => (
+        <Tip key={t.id} label={t.label} shortcut={t.key} side="right">
+          <Button size="icon" aria-label={t.label} aria-pressed={tool === t.id} data-active={tool === t.id} onClick={() => useEditor.getState().setTool(t.id)} className={cn(tool === t.id && "text-accent-ink")}>
+            <t.icon className="size-4" />
+          </Button>
+        </Tip>
+      ))}
+    </nav>
+  );
+}
+
+function TopBar() {
+  const name = useEditor((s) => s.projectName);
+  const past = useEditor((s) => s.past.length);
+  const future = useEditor((s) => s.future.length);
+  const st = useEditor.getState;
+  const copy = async (text: string, msg: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      st().notify(msg);
+    } catch {
+      st().notify("Clipboard unavailable: use Download instead.", "error");
+    }
+  };
+  const makeClean = () => {
+    const s = st();
+    const errors = s.doc.diagram.diagnostics.filter((d) => d.severity === "error").length;
+    if (errors) {
+      s.notify(`Fix ${errors} syntax error${errors > 1 ? "s" : ""} first (see the Code tab).`, "error");
+      return;
+    }
+    s.dispatch(cleanEdits(s.doc), { origin: "command" });
+    s.notify("Cleaned: named nodes, relative placement, shared styles. Undo to compare.");
+  };
+  return (
+    <header className="flex h-11 shrink-0 items-center gap-1 border-b border-rule bg-paper px-2">
+      <Link href="/" className="mr-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-ink/5" aria-label="Anchor home">
+        <span className="relative inline-block size-3 rounded-full border-[1.5px] border-ink">
+          <span className="absolute inset-[2.5px] rounded-full bg-accent" />
+        </span>
+        <span className="hidden font-serif text-lg leading-none sm:inline">Anchor</span>
+      </Link>
+      <input
+        aria-label="Project name"
+        value={name}
+        onChange={(e) => st().set({ projectName: e.target.value })}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        className="h-7 w-36 min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] font-medium text-ink outline-none hover:border-rule focus:border-accent sm:w-56"
+      />
+      <div className="mx-1 h-5 w-px bg-rule" />
+      <Tip label="Undo" shortcut="Ctrl Z">
+        <Button size="icon" aria-label="Undo" disabled={!past} onClick={() => st().undo()}>
+          <Undo2 className="size-4" />
+        </Button>
+      </Tip>
+      <Tip label="Redo" shortcut="Ctrl Shift Z">
+        <Button size="icon" aria-label="Redo" disabled={!future} onClick={() => st().redo()}>
+          <Redo2 className="size-4" />
+        </Button>
+      </Tip>
+      <div className="mx-1 h-5 w-px bg-rule" />
+      <Menu>
+        <MenuTrigger asChild>
+          <Button aria-label="Project menu">
+            <FolderOpen className="size-4" />
+            <span className="hidden lg:inline">File</span>
+          </Button>
+        </MenuTrigger>
+        <MenuContent>
+          <MenuItem
+            onSelect={() => {
+              st().load("\\begin{tikzpicture}[node distance=1.5cm, >=Stealth]\n\\end{tikzpicture}\n", { name: "Untitled diagram", id: newId() });
+            }}
+          >
+            <FilePlus2 className="size-4" /> New diagram
+          </MenuItem>
+          <MenuItem onSelect={() => st().set({ dialog: "projects" })}>
+            <FolderOpen className="size-4" /> Open recent…
+          </MenuItem>
+          <MenuItem onSelect={() => st().set({ dialog: "import" })}>
+            <FileCode2 className="size-4" /> Import / paste TikZ…
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <Button onClick={() => st().set({ dialog: "templates" })}>
+        <LayoutTemplate className="size-4" />
+        <span className="hidden lg:inline">Templates</span>
+      </Button>
+      <Tip label="Refactor into semantic TikZ (named nodes, positioning, styles)">
+        <Button onClick={makeClean}>
+          <Wand2 className="size-4" />
+          <span className="hidden md:inline">Make it clean</span>
+        </Button>
+      </Tip>
+      <Button onClick={() => st().set({ dialog: "ai" })}>
+        <Sparkles className="size-4" />
+        <span className="hidden lg:inline">AI</span>
+      </Button>
+      <div className="flex-1" />
+      <Menu>
+        <MenuTrigger asChild>
+          <Button variant="outline">
+            <Download className="size-4" />
+            <span className="hidden sm:inline">Export</span>
+          </Button>
+        </MenuTrigger>
+        <MenuContent align="end">
+          <MenuLabel>TikZ</MenuLabel>
+          <MenuItem onSelect={() => copy(snippet(st().doc), "Copied tikzpicture")}>
+            <Copy className="size-4" /> Copy tikzpicture
+          </MenuItem>
+          <MenuItem onSelect={() => copy(withPreamble(st().doc), "Copied with \\usepackage / \\usetikzlibrary lines")}>
+            <Code2 className="size-4" /> Copy with preamble
+          </MenuItem>
+          <MenuItem onSelect={() => download(`${fileBase(st().projectName)}.tex`, standalone(st().doc), "text/x-tex")}>
+            <FileCode2 className="size-4" /> Download standalone .tex
+          </MenuItem>
+          <MenuSeparator />
+          <MenuLabel>Image (Anchor renderer)</MenuLabel>
+          <MenuItem
+            onSelect={async () => {
+              const { svg } = await toSvg(st().doc, { inlineFonts: true });
+              download(`${fileBase(st().projectName)}.svg`, svg, "image/svg+xml");
+            }}
+          >
+            <ImageIcon className="size-4" /> Download SVG
+          </MenuItem>
+          <MenuItem
+            onSelect={async () => {
+              try {
+                download(`${fileBase(st().projectName)}.png`, await toPng(st().doc), "image/png");
+              } catch {
+                st().notify("PNG export isn't supported in this browser; use SVG.", "error");
+              }
+            }}
+          >
+            <ImageIcon className="size-4" /> Download PNG
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem disabled onSelect={() => {}}>
+            PDF via in-browser TeX (planned)
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <Tip label="Copy a share link (the diagram lives in the URL; nothing is uploaded)">
+        <Button variant="accent" onClick={() => copy(shareUrl(st().projectName, st().source), "Share link copied. The diagram is inside the link itself.")}>
+          <Link2 className="size-4" />
+          <span className="hidden sm:inline">Share</span>
+        </Button>
+      </Tip>
+      <Tip label="Keyboard shortcuts" shortcut="?">
+        <Button size="icon" aria-label="Keyboard shortcuts" onClick={() => st().set({ dialog: "shortcuts" })} className="hidden sm:inline-flex">
+          <Keyboard className="size-4" />
+        </Button>
+      </Tip>
+      <Tip label="Settings (AI keys)">
+        <Button size="icon" aria-label="Settings" onClick={() => st().set({ dialog: "settings" })}>
+          <Settings className="size-4" />
+        </Button>
+      </Tip>
+      <ThemeToggle className="size-8" />
+    </header>
+  );
+}
+
+function StatusBar() {
+  const cursor = useEditor((s) => s.cursor);
+  const zoom = useEditor((s) => s.view.zoom);
+  const snap = useEditor((s) => s.snap);
+  const doc = useEditor((s) => s.doc);
+  const opaque = doc.diagram.items.filter((i) => i.type === "opaque").length;
+  const errors = doc.diagram.diagnostics.filter((d) => d.severity === "error").length;
+  const loops = doc.diagram.foreachs.length;
+  const CM = 28.45274;
+  return (
+    <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-rule bg-paper px-3 font-mono text-[11px] text-muted" aria-label="Status">
+      <span className="w-32 tabular-nums">{cursor ? `x ${(cursor.x / CM).toFixed(2)}  y ${(cursor.y / CM).toFixed(2)} cm` : "—"}</span>
+      <span className="hidden sm:inline">{Math.round((zoom / 1.6) * 100)}%</span>
+      <button className="rounded px-1 hover:bg-ink/5 hover:text-ink" onClick={() => useEditor.getState().set({ snap: !snap })} aria-pressed={snap}>
+        snap {snap ? "on" : "off"}
+      </button>
+      <span className="flex-1" />
+      {errors > 0 ? (
+        <span className="text-accent-ink">
+          ✕ {errors} syntax error{errors > 1 ? "s" : ""}
+        </span>
+      ) : opaque > 0 ? (
+        <span className="text-ink-2">
+          ⚠ {opaque} block{opaque > 1 ? "s" : ""} kept as raw code
+        </span>
+      ) : (
+        <span className="text-ink-2">✓ Fully understood{loops ? ` · ${loops} loop${loops > 1 ? "s" : ""} (edit in code)` : ""}</span>
+      )}
+    </footer>
+  );
+}
+
+function Toast() {
+  const toast = useEditor((s) => s.toast);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!toast) return;
+    setVisible(true);
+    const t = setTimeout(() => setVisible(false), toast.kind === "error" ? 5000 : 2800);
+    return () => clearTimeout(t);
+  }, [toast]);
+  if (!toast || !visible) return null;
+  return (
+    <div role="status" aria-live="polite" className={cn("fixed bottom-10 left-1/2 z-50 -translate-x-1/2 rounded-lg border px-3 py-2 text-[13px] shadow-lg", toast.kind === "error" ? "border-accent bg-paper text-accent-ink" : "border-rule bg-ink text-paper")}>
+      {toast.msg}
+    </div>
+  );
+}
+
+function Dialogs() {
+  const dialog = useEditor((s) => s.dialog);
+  const close = (o: boolean) => !o && useEditor.getState().set({ dialog: null });
+  return (
+    <>
+      <TemplatesDialog open={dialog === "templates"} onOpenChange={close} />
+      <ShortcutsDialog open={dialog === "shortcuts"} onOpenChange={close} />
+      <ImportDialog open={dialog === "import"} onOpenChange={close} />
+      <ProjectsDialog open={dialog === "projects"} onOpenChange={close} />
+      <SettingsDialog open={dialog === "settings"} onOpenChange={close} />
+      <AiDialog open={dialog === "ai"} onOpenChange={close} />
+      <MlpDialog open={dialog === "mlp"} onOpenChange={close} />
+    </>
+  );
+}

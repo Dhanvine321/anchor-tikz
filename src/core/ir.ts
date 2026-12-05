@@ -82,6 +82,8 @@ export type Placement =
       distance?: Length[];
       of: AnchorRef;
       onGrid: boolean;
+      /** Legacy `below of=a`: centre-to-centre at node distance (pre-positioning syntax). */
+      legacy?: boolean;
       /** Range of the whole `right=1.5cm of a` entry, its key, and its value. */
       entry?: OptionEntrySyntax;
     }
@@ -134,6 +136,8 @@ export interface IREdge {
   from: AnchorRef;
   to: AnchorRef;
   route: Route;
+  /** In a `draw[->] (a) -- (b) -- (c)` chain TikZ draws tips only at the path's ends. */
+  tips?: { start: boolean; end: boolean };
   /** The connector as written. */
   via: "--" | "|-" | "-|" | "to" | "edge";
   command: PathCommand;

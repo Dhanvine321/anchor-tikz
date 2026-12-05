@@ -1,0 +1,15 @@
+\begin{tikzpicture}
+  \begin{scope}[shift={(0,0)}]
+    \draw[fill=blue!10] (0,0) rectangle (2,1);
+    \node at (1,0.5) {Left};
+  \end{scope}
+  \begin{scope}[xshift=3cm, red, thick]
+    \draw (0,0) rectangle (2,1);
+    \node (r) at (1,0.5) {Right};
+    \begin{scope}[yshift=-2cm, scale=0.5]
+      \draw (0,0) circle (1);
+      \node (small) at (0,0) {s};
+    \end{scope}
+  \end{scope}
+  \draw[->] (r) -- (small);
+\end{tikzpicture}

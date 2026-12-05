@@ -1,0 +1,8 @@
+\begin{tikzpicture}[cell/.style={draw, minimum size=6mm}]
+  \foreach \row [count=\r] in {a,b,c} {
+    \foreach \col [count=\c] in {1,2,3,4} {
+      \node[cell] (\row\col) at (\c*0.7, -\r*0.7) {\tiny\row\col};
+    }
+  }
+  \draw[red, thick, ->] (a1) -- (c4);
+\end{tikzpicture}

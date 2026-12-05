@@ -1,0 +1,12 @@
+\tikzstyle{block} = [rectangle, draw, fill=blue!20, text width=5em, text centered, rounded corners, minimum height=4em]
+\tikzstyle{line} = [draw, -latex']
+\tikzstyle{cloud} = [draw, ellipse, fill=red!20, node distance=3cm, minimum height=2em]
+\begin{tikzpicture}[node distance = 2cm, auto]
+    \node [block] (init) {initialize model};
+    \node [cloud, left of=init] (expert) {expert};
+    \node [cloud, right of=init] (system) {system};
+    \node [block, below of=init] (identify) {identify candidate models};
+    \path [line] (init) -- (identify);
+    \path [line,dashed] (expert) -- (init);
+    \path [line,dashed] (system) -- (init);
+\end{tikzpicture}

@@ -1,0 +1,7 @@
+\begin{tikzpicture}
+  \draw[step=0.5, gray!40, very thin] (0,0) grid (4,3);
+  \draw[thick] (0.5,0.5) -- ++(1,0) -- ++(0,1) -- ++(-1,0) -- cycle;
+  \draw[blue] (2,0.5) rectangle +(1.5,1);
+  \draw (2,2) -- +(1,0.5) -- +(1,-0.5);
+  \filldraw[fill=green!20] (0.5,2) circle (0.3) ++(1,0) circle (0.3);
+\end{tikzpicture}

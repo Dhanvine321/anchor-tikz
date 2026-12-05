@@ -1,0 +1,32 @@
+% Autoencoder: layer heights shrink towards the code z and grow back.
+% Libraries: positioning, arrows.meta
+\tikzset{
+  layer/.style={draw, rounded corners=2pt, minimum width=0.7cm},
+  enc/.style={layer, fill=blue!15},
+  dec/.style={layer, fill=orange!20},
+  code/.style={layer, fill=red!25, minimum height=1cm},
+  flow/.style={-{Stealth[length=2mm]}},
+  caption/.style={font=\small, text=gray}
+}
+\begin{tikzpicture}[node distance=0.9cm]
+  \node[enc, minimum height=4cm] (x) {};
+  \node[enc, right=of x, minimum height=3cm] (e1) {};
+  \node[enc, right=of e1, minimum height=2cm] (e2) {};
+  \node[code, right=of e2] (z) {};
+  \node[dec, right=of z, minimum height=2cm] (d1) {};
+  \node[dec, right=of d1, minimum height=3cm] (d2) {};
+  \node[dec, right=of d2, minimum height=4cm] (xhat) {};
+
+  \draw[flow] (x) -- (e1);
+  \draw[flow] (e1) -- (e2);
+  \draw[flow] (e2) -- (z);
+  \draw[flow] (z) -- (d1);
+  \draw[flow] (d1) -- (d2);
+  \draw[flow] (d2) -- (xhat);
+
+  \node[below=0.2cm of x] (xlab) {$x$};
+  \node[below=0.2cm of z] (zlab) {$z$};
+  \node[below=0.2cm of xhat] (xhatlab) {$\hat{x}$};
+  \node[caption, above=0.3cm of e1] (enccap) {Encoder $q_\phi(z \mid x)$};
+  \node[caption, above=0.3cm of d2] (deccap) {Decoder $p_\theta(x \mid z)$};
+\end{tikzpicture}

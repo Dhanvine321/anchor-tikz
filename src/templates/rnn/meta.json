@@ -1,0 +1,1 @@
+{ "id": "rnn", "title": "Unrolled RNN", "category": "Neural networks", "description": "A recurrent cell unrolled over time with shared weights U, V, W.", "tags": ["neural network", "rnn", "sequence"] }

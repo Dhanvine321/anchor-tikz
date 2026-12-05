@@ -1,0 +1,44 @@
+% Transformer encoder block (post-norm), bottom to top,
+% with residual connections around both sub-layers.
+% Libraries: positioning, arrows.meta
+\tikzset{
+  sublayer/.style={draw, rounded corners=3pt, minimum width=3.6cm, minimum height=0.8cm, font=\small},
+  attention/.style={sublayer, fill=orange!20},
+  ffn/.style={sublayer, fill=blue!15},
+  norm/.style={sublayer, fill=yellow!25, minimum height=0.6cm},
+  embed/.style={sublayer, fill=red!15},
+  plus/.style={circle, draw, inner sep=1pt, font=\small},
+  flow/.style={-{Stealth[length=2mm]}},
+  residual/.style={-{Stealth[length=2mm]}, gray}
+}
+\begin{tikzpicture}[node distance=0.6cm]
+  \node (inputs) {Inputs};
+  \node[embed, above=of inputs] (embed) {Input embedding};
+  \node[plus, above=0.5cm of embed] (pos) {$+$};
+  \node[left=0.4cm of pos, font=\small, align=right] (posenc) {Positional\\encoding};
+  \node[attention, above=0.9cm of pos] (mha) {Multi-head attention};
+  \node[norm, above=of mha] (norm1) {Add \& norm};
+  \node[ffn, above=0.9cm of norm1] (ffn) {Feed forward};
+  \node[norm, above=of ffn] (norm2) {Add \& norm};
+  \node[above=of norm2] (out) {Encoder output};
+
+  % Main path
+  \draw[flow] (inputs) -- (embed);
+  \draw[flow] (embed) -- (pos);
+  \draw[flow] (posenc) -- (pos);
+  \draw[flow] (pos) -- (mha);
+  \draw[flow] (mha) -- (norm1);
+  \draw[flow] (norm1) -- (ffn);
+  \draw[flow] (ffn) -- (norm2);
+  \draw[flow] (norm2) -- (out);
+
+  % Residual connections branch off the main path and rejoin at Add & norm.
+  \coordinate[above=0.45cm of pos] (r1);
+  \coordinate[right=2.4cm of r1] (r1out);
+  \draw (r1) -- (r1out);
+  \draw[residual] (r1out) |- (norm1);
+  \coordinate[above=0.45cm of norm1] (r2);
+  \coordinate[right=2.4cm of r2] (r2out);
+  \draw (r2) -- (r2out);
+  \draw[residual] (r2out) |- (norm2);
+\end{tikzpicture}

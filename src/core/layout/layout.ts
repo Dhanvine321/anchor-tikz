@@ -359,7 +359,11 @@ class Layouter {
     const diagonal = vx !== 0 && vy !== 0;
     let dv: number;
     let dh: number;
-    if (pl.distance && pl.distance.length) {
+    if (pl.legacy) {
+      // old `below of=`: node distance (first value), √2-split on diagonals
+      const d = st.nodeDistance?.[0] ?? this.pictureStyle.nodeDistance?.[0] ?? CM;
+      dv = dh = diagonal ? d * DIAG : d;
+    } else if (pl.distance && pl.distance.length) {
       const a = lengthPt(pl.distance[0]);
       const b = pl.distance[1] ? lengthPt(pl.distance[1]) : undefined;
       if (b !== undefined) [dv, dh] = [a, b];
@@ -447,6 +451,10 @@ class Layouter {
     const isEdgeOp = e.via === "edge";
     const st = this.pathStyle(e.inherited, e.options, e.command, e.connOptions, isEdgeOp);
     const cmds = edgeGeometry(a, b, e.from.anchor, e.to.anchor, e.route, this);
+    if (e.tips) {
+      if (!e.tips.start) st.startTip = undefined;
+      if (!e.tips.end) st.endTip = undefined;
+    }
     this.emitPath(e.id, e.id, cmds, st, e.readonly);
   }
 

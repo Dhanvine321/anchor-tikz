@@ -1,0 +1,20 @@
+% Series circuit with a source and two resistors (IEC style boxes).
+% Plain TikZ; CircuiTikZ support is planned.
+% Libraries: positioning
+\tikzset{
+  source/.style={circle, draw, thick, minimum size=1cm},
+  resistor/.style={draw, thick, minimum width=1.2cm, minimum height=0.4cm, fill=white},
+  vresistor/.style={resistor, minimum width=0.4cm, minimum height=1.2cm},
+  wire/.style={thick}
+}
+\begin{tikzpicture}[node distance=1.5cm]
+  \node[source] (V) {$V$};
+  \node[resistor, above right=1.5cm and 1.2cm of V, label=above:{$R_1$}] (R1) {};
+  \node[vresistor, below right=1.5cm and 1.2cm of R1, label=right:{$R_2$}] (R2) {};
+  \coordinate[below=1cm of V] (gnd);
+
+  \draw[wire] (V.north) |- (R1.west);
+  \draw[wire] (R1.east) -| (R2.north);
+  \draw[wire] (V.south) -- (gnd);
+  \draw[wire] (gnd) -| (R2.south);
+\end{tikzpicture}

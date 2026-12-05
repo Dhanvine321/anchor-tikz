@@ -1,0 +1,1 @@
+{ "id": "state-machine", "title": "State machine", "category": "General", "description": "A deterministic finite automaton with an accepting state and self loops.", "tags": ["automaton", "state machine", "graph"] }

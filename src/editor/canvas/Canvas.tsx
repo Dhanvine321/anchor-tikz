@@ -1,0 +1,712 @@
+"use client";
+/**
+ * The canvas: renders the Scene and turns gestures into core ops.
+ * It never edits text itself — every change goes through an op → TextEdit[] →
+ * store.dispatch. Drags recompute edits from the drag-start source each frame
+ * (no accumulated rounding) and form a single undo step.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AnchorRef, Id, IRPath, PointExpr } from "@/core/ir";
+import { anchorPoint, cmdsToSvg } from "@/core/layout/geometry";
+import { applyTransform, lengthPt, OPPOSITE_ANCHOR, SIDE_ANCHOR } from "@/core/layout/layout";
+import type { Pt, SceneNode } from "@/core/layout/scene";
+import { addEdge, addNode, addPath, type PathPoint } from "@/core/ops/edit";
+import { makeRelative, moveCoord, moveNodes, reconnectEdge, suggestRelative, transformFor } from "@/core/ops/move";
+import type { ParsedDoc } from "@/core/document";
+import type { CoordSyntax } from "@/core/tikz/syntax";
+import { fmt } from "@/core/tikz/units";
+import { cn } from "@/lib/cn";
+import { useEditor, type EditorState } from "../store";
+import { flip, NodeView, PathView } from "./render";
+import { CM, nearAnchors, snapCenter, type AnchorHit, type Guide } from "./snap";
+import { viewport } from "../viewport";
+
+type Drag =
+  | { kind: "pan"; sx: number; sy: number; panX: number; panY: number }
+  | { kind: "move"; base: string; baseDoc: ParsedDoc; ids: Id[]; start: Pt; starts: Map<Id, Pt>; primary: Id; tx: string; moved: boolean }
+  | { kind: "box"; start: Pt; cur: Pt; additive: boolean }
+  | { kind: "create"; tool: EditorState["tool"]; start: Pt; cur: Pt; startRef: AnchorHit | null; endRef: AnchorHit | null }
+  | { kind: "endpoint"; edgeId: Id; end: "from" | "to"; cur: Pt; target: AnchorHit | null; over: SceneNode | null }
+  | { kind: "vertex"; base: string; baseDoc: ParsedDoc; pathId: Id; co: CoordSyntax; pe: PointExpr; scope?: Id; tx: string };
+
+interface Handle {
+  at: Pt;
+  co: CoordSyntax;
+  pe: PointExpr;
+  scope?: Id;
+  control: boolean;
+}
+
+function nodeName(doc: ParsedDoc, id: Id): string {
+  const it = doc.byId.get(id);
+  return it && it.type === "node" && it.name ? it.name : id.replace(/@.*/, "");
+}
+
+/** Draggable vertices of a free path (absolute xy/polar coordinates only). */
+function pathHandles(doc: ParsedDoc, p: IRPath): Handle[] {
+  if (p.readonly) return [];
+  const t = transformFor(doc, p.scope);
+  const out: Handle[] = [];
+  const push = (pe: PointExpr | undefined, control = false) => {
+    if (!pe || !pe.src || pe.src.rel) return;
+    if (pe.kind === "xy") out.push({ at: applyTransform(t, { x: lengthPt(pe.x, t.xUnit), y: lengthPt(pe.y, t.yUnit) }), co: pe.src, pe, scope: p.scope, control });
+    else if (pe.kind === "polar") {
+      const r = lengthPt(pe.radius, t.xUnit);
+      out.push({ at: applyTransform(t, { x: Math.cos((pe.angle * Math.PI) / 180) * r, y: Math.sin((pe.angle * Math.PI) / 180) * r }), co: pe.src, pe, scope: p.scope, control });
+    }
+  };
+  for (const s of p.segments) {
+    if (s.kind === "curve") {
+      push(s.c1, true);
+      push(s.c2, true);
+    }
+    if ("to" in s) push(s.to as PointExpr);
+  }
+  return out;
+}
+
+export function Canvas() {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const doc = useEditor((s) => s.doc);
+  const selection = useEditor((s) => s.selection);
+  const view = useEditor((s) => s.view);
+  const tool = useEditor((s) => s.tool);
+  const snapOn = useEditor((s) => s.snap);
+  const hint = useEditor((s) => s.hint);
+  const underlay = useEditor((s) => s.underlay);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const [anchors, setAnchors] = useState<{ shown: AnchorHit[]; snap: AnchorHit | null }>({ shown: [], snap: null });
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [size, setSize] = useState({ w: 800, h: 600 });
+  const txCounter = useRef(0);
+
+  const setDragBoth = (d: Drag | null) => {
+    dragRef.current = d;
+    setDrag(d);
+  };
+
+  /* ── geometry helpers ─────────────────────────────────────────────── */
+  const toWorld = useCallback((clientX: number, clientY: number): Pt => {
+    const r = svgRef.current!.getBoundingClientRect();
+    const { zoom, panX, panY } = useEditor.getState().view;
+    return { x: (clientX - r.left - panX) / zoom, y: -(clientY - r.top - panY) / zoom };
+  }, []);
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      viewport.w = e.contentRect.width;
+      viewport.h = e.contentRect.height;
+      setSize({ w: e.contentRect.width, h: e.contentRect.height });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Wheel: pan; Ctrl/⌘ + wheel (or pinch): zoom around the pointer.
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { zoom, panX, panY } = useEditor.getState().view;
+      if (e.ctrlKey || e.metaKey) {
+        const r = el.getBoundingClientRect();
+        const mx = e.clientX - r.left;
+        const my = e.clientY - r.top;
+        const nz = Math.min(12, Math.max(0.2, zoom * Math.exp(-e.deltaY * 0.0025)));
+        useEditor.getState().setView({ zoom: nz, panX: mx - ((mx - panX) * nz) / zoom, panY: my - ((my - panY) * nz) / zoom });
+      } else useEditor.getState().setView({ panX: panX - e.deltaX, panY: panY - e.deltaY });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !isTyping(e)) setSpaceDown(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") setSpaceDown(false);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  const names = useCallback((id: Id) => nodeName(useEditor.getState().doc, id), []);
+
+  /* ── pointer handlers ─────────────────────────────────────────────── */
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button === 2) return;
+    svgRef.current?.setPointerCapture(e.pointerId);
+    const st = useEditor.getState();
+    const p = toWorld(e.clientX, e.clientY);
+    const target = (e.target as Element).closest("[data-id]") as SVGElement | null;
+    const hitId = target?.dataset.id;
+    const handle = (e.target as Element).closest("[data-handle]") as SVGElement | null;
+    st.set({ hint: null });
+
+    if (e.button === 1 || tool === "pan" || spaceDown) {
+      setDragBoth({ kind: "pan", sx: e.clientX, sy: e.clientY, panX: st.view.panX, panY: st.view.panY });
+      return;
+    }
+
+    if (handle) {
+      const kind = handle.dataset.handle!;
+      if (kind === "from" || kind === "to") {
+        setDragBoth({ kind: "endpoint", edgeId: handle.dataset.owner!, end: kind, cur: p, target: null, over: null });
+        return;
+      }
+      if (kind === "vertex") {
+        const path = st.doc.byId.get(handle.dataset.owner!) as IRPath;
+        const h = pathHandles(st.doc, path)[Number(handle.dataset.index)];
+        if (h) setDragBoth({ kind: "vertex", base: st.source, baseDoc: st.doc, pathId: path.id, co: h.co, pe: h.pe, scope: h.scope, tx: `vertex${++txCounter.current}` });
+        return;
+      }
+    }
+
+    if (tool === "select") {
+      if (hitId) {
+        const item = st.doc.byId.get(hitId);
+        const already = st.selection.includes(hitId);
+        if (e.shiftKey || e.metaKey || e.ctrlKey) st.select([hitId], "toggle");
+        else if (!already) st.select([hitId]);
+        const sel = e.shiftKey || already ? useEditor.getState().selection : [hitId];
+        const movable = sel.filter((id) => {
+          const it = st.doc.byId.get(id);
+          return it?.type === "node" && st.doc.scene.nodes.has(id);
+        });
+        if (item?.type === "node" && movable.length) {
+          const starts = new Map(movable.map((id) => [id, st.doc.scene.nodes.get(id)!.center]));
+          setDragBoth({ kind: "move", base: st.source, baseDoc: st.doc, ids: movable, start: p, starts, primary: hitId, tx: `move${++txCounter.current}`, moved: false });
+        }
+      } else {
+        if (!e.shiftKey) st.select([]);
+        setDragBoth({ kind: "box", start: p, cur: p, additive: e.shiftKey });
+      }
+      return;
+    }
+
+    // Creation tools.
+    const near = nearAnchors(st.doc.scene, p, st.view.zoom, names);
+    let startRef = near.snap;
+    if (!startRef && near.overNode && (tool === "edge" || tool === "line")) startRef = { ref: { node: near.overNode.id }, at: near.overNode.center, label: names(near.overNode.id) };
+    setDragBoth({ kind: "create", tool, start: startRef && tool !== "rect" && tool !== "circle" && tool !== "node" ? startRef.at : p, cur: p, startRef: tool === "edge" || tool === "line" || tool === "bezier" ? startRef : null, endRef: null });
+  };
+
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const st = useEditor.getState();
+    const p = toWorld(e.clientX, e.clientY);
+    st.set({ cursor: p });
+    const d = dragRef.current;
+    if (!d) {
+      if (tool === "edge" || tool === "line" || tool === "bezier") setAnchors(nearAnchors(st.doc.scene, p, st.view.zoom, names));
+      else if (anchors.shown.length) setAnchors({ shown: [], snap: null });
+      return;
+    }
+    const snapping = st.snap && !e.altKey;
+    switch (d.kind) {
+      case "pan":
+        st.setView({ panX: d.panX + e.clientX - d.sx, panY: d.panY + e.clientY - d.sy });
+        break;
+      case "box":
+        setDragBoth({ ...d, cur: p });
+        break;
+      case "move": {
+        const delta = { x: p.x - d.start.x, y: p.y - d.start.y };
+        if (!d.moved && Math.hypot(delta.x, delta.y) * st.view.zoom < 3) return;
+        const psn = d.baseDoc.scene.nodes.get(d.primary)!;
+        const pStart = d.starts.get(d.primary) ?? psn.center;
+        let target = { x: pStart.x + delta.x, y: pStart.y + delta.y };
+        const prim = d.baseDoc.byId.get(d.primary);
+        const isAbsolute = prim?.type === "node" && prim.placement.kind === "at";
+        if (snapping) {
+          const r = snapCenter(d.baseDoc.scene, new Set(d.ids), psn, target, st.view.zoom, isAbsolute ? 0.25 * CM : null);
+          target = r.c;
+          setGuides(r.guides);
+        } else setGuides([]);
+        const dd = { x: target.x - pStart.x, y: target.y - pStart.y };
+        const moves = d.ids.map((id) => {
+          const s0 = d.starts.get(id)!;
+          return { id, center: { x: s0.x + dd.x, y: s0.y + dd.y } };
+        });
+        const edits = moveNodes(d.baseDoc, moves, { snap: snapping });
+        st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
+        dragRef.current = { ...d, moved: true };
+        break;
+      }
+      case "create": {
+        const near = nearAnchors(st.doc.scene, p, st.view.zoom, names, undefined);
+        setAnchors(d.tool === "edge" || d.tool === "line" || d.tool === "bezier" ? near : { shown: [], snap: null });
+        let endRef = near.snap;
+        if (!endRef && near.overNode && d.tool === "edge") endRef = { ref: { node: near.overNode.id }, at: near.overNode.center, label: names(near.overNode.id) };
+        let cur = endRef && d.tool !== "edge" ? endRef.at : p;
+        if (!endRef && snapping && d.tool !== "edge") cur = { x: Math.round(p.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(p.y / (0.25 * CM)) * 0.25 * CM };
+        setDragBoth({ ...d, cur, endRef });
+        break;
+      }
+      case "endpoint": {
+        const near = nearAnchors(st.doc.scene, p, st.view.zoom, names);
+        setAnchors(near);
+        setDragBoth({ ...d, cur: near.snap?.at ?? p, target: near.snap, over: near.overNode });
+        break;
+      }
+      case "vertex": {
+        let q = p;
+        if (snapping) q = { x: Math.round(p.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(p.y / (0.25 * CM)) * 0.25 * CM };
+        const edits = moveCoord(d.baseDoc, d.co, d.pe, d.scope, q);
+        st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
+        break;
+      }
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const d = dragRef.current;
+    setDragBoth(null);
+    setGuides([]);
+    const st = useEditor.getState();
+    if (!d) return;
+    if (d.kind === "box") {
+      const minX = Math.min(d.start.x, d.cur.x);
+      const maxX = Math.max(d.start.x, d.cur.x);
+      const minY = Math.min(d.start.y, d.cur.y);
+      const maxY = Math.max(d.start.y, d.cur.y);
+      if (maxX - minX < 2 && maxY - minY < 2) return;
+      const inBox = (q: Pt) => q.x >= minX && q.x <= maxX && q.y >= minY && q.y <= maxY;
+      const ids: Id[] = [];
+      for (const n of st.doc.scene.nodes.values()) if (!n.isLabel && inBox(n.center)) ids.push(n.id);
+      for (const [id, ps] of st.doc.scene.paths) {
+        const pts = ps.flatMap((p) => p.cmds.filter((c) => c.op !== "Z").map((c) => (c as { p: Pt }).p));
+        if (pts.length && pts.every(inBox)) ids.push(id);
+      }
+      st.select(ids, d.additive ? "add" : "replace");
+      return;
+    }
+    if (d.kind === "move") {
+      if (!d.moved) return;
+      // Offer "Place relative to …?" when an absolute node lines up with another.
+      if (d.ids.length === 1) {
+        const doc = useEditor.getState().doc;
+        const it = doc.byId.get(d.primary);
+        const sn = doc.scene.nodes.get(d.primary);
+        if (it?.type === "node" && it.placement.kind === "at" && sn) {
+          const s = suggestRelative(doc, sn.center, new Set([d.primary]), 0.02 * CM);
+          if (s) st.set({ hint: { id: d.primary, target: s.target, label: `Place ${s.direction} of ${nodeName(doc, s.target)}?` } });
+        }
+      }
+      return;
+    }
+    if (d.kind === "endpoint") {
+      setAnchors({ shown: [], snap: null });
+      const ref: AnchorRef | null = d.target?.ref ?? (d.over ? { node: d.over.id } : null);
+      if (ref) st.run(reconnectEdge(st.doc, d.edgeId, d.end, ref), { ok: `Connected to ${d.target?.label ?? nodeName(st.doc, ref.node)}` });
+      return;
+    }
+    if (d.kind === "create") {
+      setAnchors({ shown: [], snap: null });
+      createFrom(d, e.shiftKey);
+    }
+  };
+
+  const createFrom = (d: Extract<Drag, { kind: "create" }>, _shift: boolean) => {
+    const st = useEditor.getState();
+    const doc = st.doc;
+    const dist = Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y);
+    const pt = (h: AnchorHit | null, p: Pt): PathPoint => (h ? { ref: h.ref } : { pt: p });
+    if (d.tool === "node" || d.tool === "rect" || d.tool === "circle") {
+      const big = dist > 0.3 * CM;
+      const center = big ? { x: (d.start.x + d.cur.x) / 2, y: (d.start.y + d.cur.y) / 2 } : d.start;
+      const snapped = st.snap ? { x: Math.round(center.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(center.y / (0.25 * CM)) * 0.25 * CM } : center;
+      const extra: string[] = [];
+      if (big && d.tool === "rect") extra.push(`minimum width=${fmt(Math.abs(d.cur.x - d.start.x) / CM)}cm`, `minimum height=${fmt(Math.abs(d.cur.y - d.start.y) / CM)}cm`);
+      if (big && d.tool === "circle") extra.push(`minimum size=${fmt(Math.max(Math.abs(d.cur.x - d.start.x), Math.abs(d.cur.y - d.start.y)) / CM)}cm`);
+      const r = addNode(doc, { center: snapped, text: d.tool === "node" ? "Text" : "", shape: d.tool === "node" ? "text" : d.tool === "rect" ? "rectangle" : "circle", extra });
+      const tx = `create${++txCounter.current}`;
+      st.dispatch(r.edits, { origin: "canvas", tx, select: [r.name] });
+      // Semantic by default: if it lines up with an existing node, place it relative to that node.
+      const after = useEditor.getState().doc;
+      const sn = after.scene.nodes.get(r.name);
+      if (sn) {
+        const s = suggestRelative(after, sn.center, new Set([r.name]), 0.02 * CM);
+        if (s) useEditor.getState().dispatch(makeRelative(after, r.name, s.target, { snap: true }), { origin: "canvas", tx, select: [r.name] });
+      }
+      useEditor.getState().set({ editingLabel: r.name, tool: "select" });
+      return;
+    }
+    if (d.tool === "edge") {
+      if (d.startRef && d.endRef && d.startRef.ref.node !== d.endRef.ref.node) {
+        st.run(addEdge(doc, d.startRef.ref, d.endRef.ref), { ok: `Edge ${d.startRef.label} → ${d.endRef.label}` });
+      } else if (d.startRef && dist > 0.2 * CM) {
+        st.run(addPath(doc, "line", [pt(d.startRef, d.start), { pt: d.cur }], ["->"]));
+      } else st.notify("Drag from one node to another to connect them.");
+      return;
+    }
+    if (dist < 0.1 * CM) return;
+    if (d.tool === "line") st.run(addPath(doc, "line", [pt(d.startRef, d.start), pt(d.endRef, d.cur)]));
+    if (d.tool === "bezier") {
+      const v = { x: d.cur.x - d.start.x, y: d.cur.y - d.start.y };
+      const perp = { x: -v.y * 0.35, y: v.x * 0.35 };
+      const c1 = { x: d.start.x + v.x / 3 + perp.x, y: d.start.y + v.y / 3 + perp.y };
+      const c2 = { x: d.start.x + (2 * v.x) / 3 + perp.x, y: d.start.y + (2 * v.y) / 3 + perp.y };
+      st.run(addPath(doc, "bezier", [pt(d.startRef, d.start), { pt: c1 }, { pt: c2 }, pt(d.endRef, d.cur)]));
+    }
+  };
+
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const target = (e.target as Element).closest("[data-id]") as SVGElement | null;
+    const st = useEditor.getState();
+    if (target?.dataset.id) {
+      const it = st.doc.byId.get(target.dataset.id);
+      if (it?.type === "node" && !it.isCoordinate) st.set({ editingLabel: it.id, selection: [it.id] });
+      return;
+    }
+    if (tool === "select") {
+      const p = toWorld(e.clientX, e.clientY);
+      const c = st.snap ? { x: Math.round(p.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(p.y / (0.25 * CM)) * 0.25 * CM } : p;
+      const r = addNode(st.doc, { center: c, text: "Text", shape: "text" });
+      st.dispatch(r.edits, { origin: "canvas", select: [r.name] });
+      useEditor.getState().set({ editingLabel: r.name });
+    }
+  };
+
+  /* ── derived drawing ─────────────────────────────────────────────── */
+  const sel = useMemo(() => new Set(selection), [selection]);
+  const selectedNodes = selection.map((id) => doc.scene.nodes.get(id)).filter((n): n is SceneNode => !!n);
+  const selectedEdges = selection.map((id) => doc.byId.get(id)).filter((i) => i?.type === "edge");
+  const selectedPaths = selection.map((id) => doc.byId.get(id)).filter((i): i is IRPath => i?.type === "path");
+  const zoom = view.zoom;
+  const px = (n: number) => n / zoom;
+
+  // Relationship read-out while dragging a relatively-placed node.
+  let relation: { a: Pt; b: Pt; text: string } | null = null;
+  if (drag?.kind === "move" && drag.ids.length === 1) {
+    const it = doc.byId.get(drag.primary);
+    const sn = doc.scene.nodes.get(drag.primary);
+    if (it?.type === "node" && it.placement.kind === "relative" && sn && it.placement.entry) {
+      const target = doc.scene.nodes.get(it.placement.of.node);
+      if (target) {
+        const onGrid = it.placement.onGrid || sn.style.onGrid;
+        const a = anchorPoint(target, it.placement.of.anchor ?? (onGrid ? "center" : SIDE_ANCHOR[it.placement.direction]));
+        const b = anchorPoint(sn, onGrid ? "center" : OPPOSITE_ANCHOR[it.placement.direction]);
+        relation = { a, b, text: doc.source.slice(it.placement.entry.from, it.placement.entry.to) };
+      }
+    }
+  }
+
+  const gridSize = CM * zoom;
+  const minor = gridSize / 5;
+  const cursor = drag?.kind === "pan" ? "grabbing" : tool === "pan" || spaceDown ? "grab" : tool === "select" ? "default" : "crosshair";
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[#fbfaf6]" style={{ cursor }}>
+      <svg
+        ref={svgRef}
+        className="absolute inset-0 h-full w-full touch-none select-none"
+        role="application"
+        aria-label="Diagram canvas"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={() => useEditor.getState().set({ cursor: null })}
+        onDoubleClick={onDoubleClick}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <defs>
+          <pattern id="grid-minor" width={minor} height={minor} patternUnits="userSpaceOnUse" x={view.panX} y={view.panY}>
+            <path d={`M ${minor} 0 L 0 0 0 ${minor}`} fill="none" stroke="rgb(20 33 61 / 0.05)" strokeWidth="1" />
+          </pattern>
+          <pattern id="grid-major" width={gridSize} height={gridSize} patternUnits="userSpaceOnUse" x={view.panX} y={view.panY}>
+            {zoom > 0.9 && <rect width={gridSize} height={gridSize} fill="url(#grid-minor)" />}
+            <path d={`M ${gridSize} 0 L 0 0 0 ${gridSize}`} fill="none" stroke="rgb(20 33 61 / 0.11)" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid-major)" />
+        {/* origin crosshair */}
+        <g stroke="rgb(228 87 46 / 0.35)" strokeWidth="1">
+          <line x1={view.panX - 8} x2={view.panX + 8} y1={view.panY} y2={view.panY} />
+          <line x1={view.panX} x2={view.panX} y1={view.panY - 8} y2={view.panY + 8} />
+        </g>
+
+        <g transform={`translate(${view.panX} ${view.panY}) scale(${zoom})`}>
+          {underlay?.visible && <image href={underlay.url} x={-10 * CM} y={-6 * CM} width={20 * CM} height={12 * CM} opacity={underlay.opacity} preserveAspectRatio="xMidYMid meet" />}
+          {doc.scene.items.map((it) =>
+            it.kind === "node" ? (
+              <g key={it.id} data-id={it.isLabel ? it.ownerId : it.id} className={cn(tool === "select" && "cursor-move")}>
+                <NodeView n={it} />
+                <rect x={it.center.x - it.hw - 2} y={-it.center.y - it.hh - 2} width={2 * it.hw + 4} height={2 * it.hh + 4} fill="transparent" />
+              </g>
+            ) : (
+              <g key={it.id} data-id={it.ownerId}>
+                <PathView p={it} />
+                <path d={cmdsToSvg(it.cmds, flip)} fill="none" stroke="transparent" strokeWidth={px(10)} />
+              </g>
+            ),
+          )}
+
+          {/* selection */}
+          {selectedNodes.map((n) => (
+            <g key={`sel-${n.id}`} pointerEvents="none">
+              <rect
+                x={n.center.x - n.hw - n.outerSep - px(3)}
+                y={-n.center.y - n.hh - n.outerSep - px(3)}
+                width={2 * (n.hw + n.outerSep) + px(6)}
+                height={2 * (n.hh + n.outerSep) + px(6)}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth={px(1.25)}
+                strokeDasharray={n.readonly ? `${px(3)} ${px(3)}` : undefined}
+              />
+              {[...[-1, 1].flatMap((sx) => [-1, 1].map((sy) => [sx, sy]))].map(([sx, sy], i) => (
+                <rect key={i} x={n.center.x + sx * (n.hw + n.outerSep + px(3)) - px(2.5)} y={-n.center.y + sy * (n.hh + n.outerSep + px(3)) - px(2.5)} width={px(5)} height={px(5)} fill="#fff" stroke="var(--accent)" strokeWidth={px(1)} />
+              ))}
+            </g>
+          ))}
+          {selectedEdges.map((e) => {
+            const paths = doc.scene.paths.get(e!.id) ?? [];
+            return paths.map((p) => {
+              const first = p.cmds[0];
+              const last = [...p.cmds].reverse().find((c) => c.op !== "Z");
+              const tipEnd = p.tips.find((t) => Math.hypot(t.at.x - (last as { p: Pt }).p.x, t.at.y - (last as { p: Pt }).p.y) < 20);
+              const endAt = tipEnd ? tipEnd.at : (last as { p: Pt }).p;
+              return (
+                <g key={`sel-${p.id}`}>
+                  <path d={cmdsToSvg(p.cmds, flip)} fill="none" stroke="var(--accent)" strokeOpacity={0.35} strokeWidth={px(5)} pointerEvents="none" />
+                  {first && first.op === "M" && <circle data-handle="from" data-owner={e!.id} cx={first.p.x} cy={-first.p.y} r={px(5)} fill="#fff" stroke="var(--accent)" strokeWidth={px(1.5)} className="cursor-pointer" />}
+                  {last && <circle data-handle="to" data-owner={e!.id} cx={endAt.x} cy={-endAt.y} r={px(5)} fill="var(--accent)" stroke="#fff" strokeWidth={px(1.5)} className="cursor-pointer" />}
+                </g>
+              );
+            });
+          })}
+          {selectedPaths.map((p) => {
+            const hs = pathHandles(doc, p);
+            return (
+              <g key={`selp-${p.id}`}>
+                {(doc.scene.paths.get(p.id) ?? []).map((sp) => (
+                  <path key={sp.id} d={cmdsToSvg(sp.cmds, flip)} fill="none" stroke="var(--accent)" strokeOpacity={0.3} strokeWidth={px(5)} pointerEvents="none" />
+                ))}
+                {hs.map((h, i) => (
+                  <rect
+                    key={i}
+                    data-handle="vertex"
+                    data-owner={p.id}
+                    data-index={i}
+                    x={h.at.x - px(4)}
+                    y={-h.at.y - px(4)}
+                    width={px(8)}
+                    height={px(8)}
+                    rx={h.control ? px(4) : 0}
+                    fill={h.control ? "#fff" : "var(--accent)"}
+                    stroke="var(--accent)"
+                    strokeWidth={px(1.25)}
+                    className="cursor-move"
+                  />
+                ))}
+              </g>
+            );
+          })}
+
+          {/* alignment guides */}
+          {guides.map((g, i) =>
+            g.axis === "x" ? (
+              <line key={i} x1={g.value} x2={g.value} y1={-g.to} y2={-g.from} stroke="var(--accent)" strokeWidth={px(1)} strokeDasharray={`${px(4)} ${px(3)}`} pointerEvents="none" />
+            ) : (
+              <line key={i} x1={g.from} x2={g.to} y1={-g.value} y2={-g.value} stroke="var(--accent)" strokeWidth={px(1)} strokeDasharray={`${px(4)} ${px(3)}`} pointerEvents="none" />
+            ),
+          )}
+
+          {/* relationship dimension line */}
+          {relation && (
+            <g pointerEvents="none">
+              <line x1={relation.a.x} y1={-relation.a.y} x2={relation.b.x} y2={-relation.b.y} stroke="var(--accent)" strokeWidth={px(1)} />
+              <circle cx={relation.a.x} cy={-relation.a.y} r={px(3)} fill="var(--accent)" />
+              <circle cx={relation.b.x} cy={-relation.b.y} r={px(3)} fill="var(--accent)" />
+            </g>
+          )}
+
+          {/* box select */}
+          {drag?.kind === "box" && (
+            <rect
+              x={Math.min(drag.start.x, drag.cur.x)}
+              y={-Math.max(drag.start.y, drag.cur.y)}
+              width={Math.abs(drag.cur.x - drag.start.x)}
+              height={Math.abs(drag.cur.y - drag.start.y)}
+              fill="rgb(228 87 46 / 0.06)"
+              stroke="var(--accent)"
+              strokeWidth={px(1)}
+              strokeDasharray={`${px(4)} ${px(3)}`}
+            />
+          )}
+
+          {/* creation previews */}
+          {drag?.kind === "create" && (drag.tool === "rect" || drag.tool === "circle") && (
+            <rect
+              x={Math.min(drag.start.x, drag.cur.x)}
+              y={-Math.max(drag.start.y, drag.cur.y)}
+              width={Math.abs(drag.cur.x - drag.start.x)}
+              height={Math.abs(drag.cur.y - drag.start.y)}
+              rx={drag.tool === "circle" ? 999 : 0}
+              fill="none"
+              stroke="#14213d"
+              strokeWidth={px(1)}
+              strokeDasharray={`${px(4)} ${px(3)}`}
+            />
+          )}
+          {drag?.kind === "create" && (drag.tool === "edge" || drag.tool === "line" || drag.tool === "bezier") && (
+            <line x1={drag.start.x} y1={-drag.start.y} x2={drag.cur.x} y2={-drag.cur.y} stroke="var(--accent)" strokeWidth={px(1.5)} strokeDasharray={drag.tool === "bezier" ? `${px(5)} ${px(4)}` : undefined} />
+          )}
+          {drag?.kind === "endpoint" && <circle cx={drag.cur.x} cy={-drag.cur.y} r={px(5)} fill="var(--accent)" />}
+
+          {/* anchors */}
+          {anchors.shown.map((a, i) => (
+            <circle key={i} cx={a.at.x} cy={-a.at.y} r={px(anchors.snap === a ? 4.5 : 2.5)} fill={anchors.snap === a ? "var(--accent)" : "#fff"} stroke="var(--accent)" strokeWidth={px(1)} pointerEvents="none" />
+          ))}
+        </g>
+      </svg>
+
+      {/* overlays in screen space */}
+      {relation && (
+        <Chip x={((relation.a.x + relation.b.x) / 2) * zoom + view.panX} y={(-(relation.a.y + relation.b.y) / 2) * zoom + view.panY - 18} mono>
+          {relation.text}
+        </Chip>
+      )}
+      {anchors.snap && (
+        <Chip x={anchors.snap.at.x * zoom + view.panX} y={-anchors.snap.at.y * zoom + view.panY - 18} mono>
+          {anchors.snap.label}
+        </Chip>
+      )}
+      {hint && <HintChip hint={hint} />}
+      <LabelEditor />
+      <Rulers w={size.w} h={size.h} />
+    </div>
+  );
+}
+
+function isTyping(e: KeyboardEvent) {
+  const t = e.target as HTMLElement | null;
+  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable || !!t.closest(".cm-editor"));
+}
+
+function Chip({ x, y, children, mono }: { x: number; y: number; children: React.ReactNode; mono?: boolean }) {
+  return (
+    <div
+      className={cn("pointer-events-none absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded border border-[#e4572e]/40 bg-white px-1.5 py-0.5 text-[11px] text-[#14213d] shadow-sm", mono && "font-mono")}
+      style={{ left: x, top: y }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function HintChip({ hint }: { hint: NonNullable<EditorState["hint"]> }) {
+  const doc = useEditor((s) => s.doc);
+  const view = useEditor((s) => s.view);
+  const sn = doc.scene.nodes.get(hint.id);
+  if (!sn) return null;
+  const x = sn.center.x * view.zoom + view.panX;
+  const y = -(sn.center.y + sn.hh) * view.zoom + view.panY - 10;
+  const accept = () => {
+    const st = useEditor.getState();
+    st.run(makeRelative(st.doc, hint.id, hint.target, { snap: st.snap }), { ok: "Now placed relative. Dragging keeps the relationship." });
+    st.set({ hint: null });
+  };
+  return (
+    <div className="absolute z-10 flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-md border border-[#e4572e]/50 bg-white py-0.5 pl-2 pr-0.5 text-xs text-[#14213d] shadow" style={{ left: x, top: y }}>
+      <span>{hint.label}</span>
+      <button className="rounded bg-[#b33c17] px-1.5 py-0.5 font-medium text-white hover:bg-[#9c3413]" onClick={accept}>
+        Yes
+      </button>
+      <button className="rounded px-1 py-0.5 text-[#646c80] hover:bg-black/5" onClick={() => useEditor.getState().set({ hint: null })} aria-label="Dismiss">
+        ×
+      </button>
+    </div>
+  );
+}
+
+function LabelEditor() {
+  const editing = useEditor((s) => s.editingLabel);
+  const doc = useEditor((s) => s.doc);
+  const view = useEditor((s) => s.view);
+  const ref = useRef<HTMLInputElement>(null);
+  const it = editing ? doc.byId.get(editing) : undefined;
+  const sn = editing ? doc.scene.nodes.get(editing) : undefined;
+  const initial = it?.type === "node" ? it.text : "";
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    setValue(initial);
+    if (editing) {
+      requestAnimationFrame(() => {
+        ref.current?.focus();
+        ref.current?.select();
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+  if (!editing || !sn || it?.type !== "node") return null;
+  const commit = async () => {
+    const st = useEditor.getState();
+    const { setNodeText } = await import("@/core/ops/edit");
+    if (value !== initial) st.dispatch(setNodeText(st.doc, editing, value), { origin: "canvas" });
+    useEditor.getState().set({ editingLabel: null });
+  };
+  return (
+    <input
+      ref={ref}
+      aria-label="Node label (LaTeX)"
+      className="absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded border-2 border-[#e4572e] bg-white px-1.5 py-0.5 text-center font-mono text-xs text-[#14213d] shadow-lg outline-none"
+      style={{ left: sn.center.x * view.zoom + view.panX, top: -sn.center.y * view.zoom + view.panY, minWidth: Math.max(80, 2 * sn.hw * view.zoom) }}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") void commit();
+        if (e.key === "Escape") useEditor.getState().set({ editingLabel: null });
+      }}
+    />
+  );
+}
+
+/** Rulers in cm along the top and left edges. */
+function Rulers({ w, h }: { w: number; h: number }) {
+  const view = useEditor((s) => s.view);
+  const step = CM * view.zoom;
+  const every = step < 24 ? Math.ceil(24 / step) : 1;
+  const ticksX: { x: number; v: number }[] = [];
+  const startX = Math.floor(-view.panX / step);
+  for (let i = startX; i * step + view.panX < w; i++) if (i % every === 0) ticksX.push({ x: i * step + view.panX, v: i });
+  const ticksY: { y: number; v: number }[] = [];
+  const startY = Math.floor(-view.panY / step);
+  for (let i = startY; i * step + view.panY < h; i++) if (i % every === 0) ticksY.push({ y: i * step + view.panY, v: -i });
+  return (
+    <>
+      <svg className="pointer-events-none absolute left-0 top-0 h-4 w-full border-b border-[#d8d3c5] bg-[#f4f2ec]/90" aria-hidden>
+        {ticksX.map((t) => (
+          <g key={t.v}>
+            <line x1={t.x} x2={t.x} y1={9} y2={16} stroke="#8a8f9c" />
+            <text x={t.x + 2} y={8} fontSize="8" fill="#646c80" fontFamily="var(--font-geist-mono)">
+              {t.v}
+            </text>
+          </g>
+        ))}
+      </svg>
+      <svg className="pointer-events-none absolute left-0 top-0 h-full w-4 border-r border-[#d8d3c5] bg-[#f4f2ec]/90" aria-hidden>
+        {ticksY.map((t) => (
+          <g key={t.v}>
+            <line y1={t.y} y2={t.y} x1={9} x2={16} stroke="#8a8f9c" />
+            <text x={1} y={t.y - 2} fontSize="8" fill="#646c80" fontFamily="var(--font-geist-mono)">
+              {t.v}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </>
+  );
+}

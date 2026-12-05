@@ -1,0 +1,16 @@
+% Commutative triangle: the factorisation h = g o f.
+% Libraries: positioning, arrows.meta
+\tikzset{
+  object/.style={inner sep=4pt},
+  morphism/.style={-{Stealth[length=2mm]}},
+  dashed morphism/.style={morphism, dashed}
+}
+\begin{tikzpicture}[on grid]
+  \node[object] (X) {$X$};
+  \node[object, right=3cm of X] (Y) {$Y$};
+  \node[object, below right=2cm and 1.5cm of X] (Z) {$Z$};
+
+  \draw[morphism] (X) -- node[above] {$h$} (Y);
+  \draw[morphism] (X) -- node[below left] {$f$} (Z);
+  \draw[dashed morphism] (Z) -- node[below right] {$\exists!\, g$} (Y);
+\end{tikzpicture}

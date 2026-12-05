@@ -1,0 +1,26 @@
+% CNN block: conv -> pool -> conv -> pool -> dense -> softmax,
+% with tensor shapes under every stage.
+% Libraries: positioning, arrows.meta
+\tikzset{
+  stage/.style={draw, rounded corners=2pt, minimum width=1.6cm, align=center, font=\small},
+  conv/.style={stage, fill=blue!15, minimum height=2.6cm},
+  pool/.style={stage, fill=orange!20, minimum height=1.8cm},
+  dense/.style={stage, fill=green!20, minimum height=1.2cm},
+  flow/.style={-{Stealth[length=2mm]}, thick}
+}
+\begin{tikzpicture}[node distance=0.8cm]
+  \node[stage, minimum height=3cm, fill=gray!10, label=below:{$32\times32\times3$}] (img) {Image};
+  \node[conv, right=of img, label=below:{$32\times32\times16$}] (conv1) {Conv\\$3\times3$};
+  \node[pool, right=of conv1, label=below:{$16\times16\times16$}] (pool1) {Max\\pool};
+  \node[conv, right=of pool1, minimum height=2cm, label=below:{$16\times16\times32$}] (conv2) {Conv\\$3\times3$};
+  \node[pool, right=of conv2, minimum height=1.4cm, label=below:{$8\times8\times32$}] (pool2) {Max\\pool};
+  \node[dense, right=of pool2, label=below:{$128$}] (fc) {Dense};
+  \node[dense, right=of fc, fill=red!15, label=below:{$10$}] (softmax) {Softmax};
+
+  \draw[flow] (img) -- (conv1);
+  \draw[flow] (conv1) -- (pool1);
+  \draw[flow] (pool1) -- (conv2);
+  \draw[flow] (conv2) -- (pool2);
+  \draw[flow] (pool2) -- (fc);
+  \draw[flow] (fc) -- (softmax);
+\end{tikzpicture}

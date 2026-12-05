@@ -1,0 +1,1 @@
+{ "id": "transformer", "title": "Transformer block", "category": "Neural networks", "description": "Encoder block with multi-head attention, add & norm, feed-forward and residual arrows.", "tags": ["neural network", "transformer", "attention"] }

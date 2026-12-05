@@ -1,0 +1,10 @@
+\usetikzlibrary{shapes.geometric}
+\begin{tikzpicture}[node distance=1.5cm]
+  \node[draw, ellipse] (e) {ellipse};
+  \node[draw, diamond, right=of e] (d) {diamond};
+  \node[draw, circle, right=of d] (c) {circle};
+  \node[draw, regular polygon, regular polygon sides=6, below=of d] (h) {hex};
+  \node[draw, trapezium, below=of e] (t) {trap};
+  \draw (e) -- (d) -- (c);
+  \draw (d) -- (h);
+\end{tikzpicture}

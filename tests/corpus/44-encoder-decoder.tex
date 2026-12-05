@@ -1,0 +1,27 @@
+\tikzset{
+  rnn/.style={draw, rounded corners=2pt, minimum width=1cm, minimum height=7mm, fill=blue!10},
+  dec/.style={rnn, fill=orange!15},
+  tok/.style={font=\footnotesize},
+  >={Latex[length=1.5mm]}
+}
+\begin{tikzpicture}[node distance=4mm and 6mm]
+  \node[rnn] (e1) {};
+  \node[rnn, right=of e1] (e2) {};
+  \node[rnn, right=of e2] (e3) {};
+  \node[dec, right=12mm of e3] (d1) {};
+  \node[dec, right=of d1] (d2) {};
+  \node[tok, below=of e1] (x1) {the};
+  \node[tok, below=of e2] (x2) {black};
+  \node[tok, below=of e3] (x3) {cat};
+  \node[tok, above=of d1] (y1) {le};
+  \node[tok, above=of d2] (y2) {chat};
+  \draw[->] (e1) -- (e2);
+  \draw[->] (e2) -- (e3);
+  \draw[->] (e3) -- node[above, tok] {context} (d1);
+  \draw[->] (d1) -- (d2);
+  \draw[->] (x1) -- (e1);
+  \draw[->] (x2) -- (e2);
+  \draw[->] (x3) -- (e3);
+  \draw[->] (d1) -- (y1);
+  \draw[->] (d2) -- (y2);
+\end{tikzpicture}

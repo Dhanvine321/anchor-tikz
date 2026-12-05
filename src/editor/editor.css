@@ -1,0 +1,19 @@
+/* KaTeX defaults to 1.21em; node text must be exactly the TikZ font size. */
+.anchor-label .katex,
+.anchor-measure .katex {
+  font-size: 1em;
+  line-height: normal;
+}
+.anchor-label,
+.anchor-measure {
+  font-family: KaTeX_Main, "Latin Modern Roman", serif;
+  line-height: normal;
+}
+.al-block {
+  display: inline-flex;
+  flex-direction: column;
+}
+.al-line {
+  display: block;
+  white-space: nowrap;
+}

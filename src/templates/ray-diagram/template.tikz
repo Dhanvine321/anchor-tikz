@@ -1,0 +1,29 @@
+% Thin converging lens, f = 1.5, object at u = 3: real, inverted image at v = 3.
+% Libraries: arrows.meta
+\tikzset{
+  axis/.style={thin, gray},
+  lens/.style={{Stealth[length=2.5mm]}-{Stealth[length=2.5mm]}, thick, blue},
+  object/.style={-{Stealth[length=2mm]}, very thick},
+  image/.style={object, dashed},
+  ray/.style={red!70!black},
+  focus/.style={circle, fill=black, minimum size=3pt, inner sep=0pt}
+}
+\begin{tikzpicture}
+  \draw[axis] (-4,0) -- (4,0);
+  \draw[lens] (0,-1.8) -- (0,1.8);
+
+  \node[focus, label=below:{$F$}] (F) at (-1.5,0) {};
+  \node[focus, label=below:{$F'$}] (F2) at (1.5,0) {};
+
+  \coordinate (obj) at (-3,1);
+  \coordinate (img) at (3,-1);
+  \draw[object] (-3,0) -- (obj) node[above] {object};
+  \draw[image] (3,0) -- (img) node[below] {image};
+
+  % 1: parallel to the axis, then through F'.
+  \draw[ray] (obj) -- (0,1) -- (img);
+  % 2: through the optical centre, undeviated.
+  \draw[ray] (obj) -- (0,0) -- (img);
+  % 3: through F, then parallel to the axis.
+  \draw[ray] (obj) -- (0,-1) -- (img);
+\end{tikzpicture}

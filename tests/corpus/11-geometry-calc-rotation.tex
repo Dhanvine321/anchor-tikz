@@ -1,0 +1,9 @@
+\begin{tikzpicture}
+  \coordinate (O) at (0,0);
+  \coordinate (P) at (2,0);
+  \draw (O) circle (2cm);
+  \fill (O) circle (1.5pt) node[below left] {$O$};
+  \coordinate (T) at ($(O)!1!60:(P)$);
+  \draw[red] ($(T)!2cm!90:(O)$) -- ($(T)!2cm!-90:(O)$);
+  \draw (O) -- (T) node[above right] {$T$};
+\end{tikzpicture}

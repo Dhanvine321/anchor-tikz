@@ -1,0 +1,25 @@
+% Closed-loop control system with negative feedback.
+% Libraries: positioning, arrows.meta
+\tikzset{
+  block/.style={draw, fill=blue!10, minimum width=2cm, minimum height=1cm},
+  sum/.style={circle, draw, minimum size=0.6cm, inner sep=0pt},
+  signal/.style={-{Stealth[length=2mm]}}
+}
+\begin{tikzpicture}[node distance=1.2cm]
+  \coordinate (input);
+  \node[sum, right=1.5cm of input] (sum) {$\Sigma$};
+  \node[block, right=of sum] (controller) {Controller};
+  \node[block, right=of controller] (plant) {Plant};
+  \coordinate[right=1cm of plant] (branch);
+  \coordinate[right=1.2cm of branch] (output);
+  \node[block, below=of controller, xshift=1.6cm] (sensor) {Sensor};
+
+  \draw[signal] (input) -- node[above] {$r(t)$} (sum);
+  \draw[signal] (sum) -- node[above] {$e(t)$} (controller);
+  \draw[signal] (controller) -- node[above] {$u(t)$} (plant);
+  \draw (plant) -- (branch);
+  \draw[signal] (branch) -- node[above] {$y(t)$} (output);
+  % Feedback path: down from the branch point, back to the summing junction.
+  \draw[signal] (branch) |- (sensor);
+  \draw[signal] (sensor) -| node[pos=0.9, left] {$-$} (sum);
+\end{tikzpicture}

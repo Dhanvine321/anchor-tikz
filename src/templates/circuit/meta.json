@@ -1,0 +1,1 @@
+{ "id": "circuit", "title": "Simple circuit", "category": "Physics", "description": "A source with two resistors in series, drawn in plain TikZ.", "tags": ["physics", "circuit", "electronics"] }

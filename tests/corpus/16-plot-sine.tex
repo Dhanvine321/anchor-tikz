@@ -1,0 +1,7 @@
+\begin{tikzpicture}[domain=0:6.28]
+  \draw[very thin, color=gray] (-0.1,-1.1) grid (6.3,1.1);
+  \draw[->] (-0.2,0) -- (6.5,0) node[right] {$x$};
+  \draw[->] (0,-1.2) -- (0,1.4) node[above] {$f(x)$};
+  \draw[color=red] plot (\x,{sin(\x r)}) node[right] {$f(x) = \sin x$};
+  \draw[color=blue, smooth, samples=50] plot (\x,{cos(\x r)});
+\end{tikzpicture}

@@ -1,0 +1,12 @@
+\begin{tikzpicture}[level distance=1.5cm,
+  level 1/.style={sibling distance=3cm},
+  level 2/.style={sibling distance=1.5cm}]
+  \node {Root}
+    child {node {Left}
+      child {node {LL}}
+      child {node {LR}}
+    }
+    child {node {Right}
+      child {node {RL}}
+    };
+\end{tikzpicture}

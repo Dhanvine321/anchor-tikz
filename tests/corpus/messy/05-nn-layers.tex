@@ -1,0 +1,10 @@
+\begin{tikzpicture}
+\node[circle,draw,fill=blue!20,minimum size=0.7cm] (i1) at (0,1) {};
+\node[circle,draw,fill=blue!20,minimum size=0.7cm] (i2) at (0,0) {};
+\node[circle,draw,fill=blue!20,minimum size=0.7cm] (i3) at (0,-1) {};
+\node[circle,draw,fill=orange!30,minimum size=0.7cm] (h1) at (2.5,0.5) {};
+\node[circle,draw,fill=orange!30,minimum size=0.7cm] (h2) at (2.5,-0.5) {};
+\draw[->] (i1) -- (h1); \draw[->] (i1) -- (h2);
+\draw[->] (i2) -- (h1); \draw[->] (i2) -- (h2);
+\draw[->] (i3) -- (h1); \draw[->] (i3) -- (h2);
+\end{tikzpicture}

@@ -1,0 +1,7 @@
+\begin{tikzpicture}[node distance=1.2cm, box/.style={draw, minimum width=2cm}]
+  \node[box] (s) {Start};
+  \node[box, below=of s] (w) {Work};
+  \node[box, below=of w] (e) {End};
+  \draw[->] (s) -- (w);
+  \draw[->] (w) -- (e);
+\end{tikzpicture}

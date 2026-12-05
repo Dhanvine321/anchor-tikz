@@ -1,0 +1,12 @@
+\begin{tikzpicture}[scale=1.5]
+  \coordinate (A) at (0,0);
+  \coordinate (B) at (4,0);
+  \coordinate (C) at (1,2.5);
+  \draw[thick, fill=blue!5] (A) -- (B) -- (C) -- cycle;
+  \node[below left] at (A) {$A$};
+  \node[below right] at (B) {$B$};
+  \node[above] at (C) {$C$};
+  \draw (0.5,0) arc (0:68:0.5);
+  \node at (0.7,0.3) {$\alpha$};
+  \draw[dashed] (C) -- (1,0) node[below] {$H$};
+\end{tikzpicture}

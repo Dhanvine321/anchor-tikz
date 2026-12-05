@@ -1,0 +1,11 @@
+\tikzset{
+  tag/.style={fill=#1!20, draw=#1, rounded corners},
+  tag/.default=blue,
+  every node/.style={font=\small}
+}
+\begin{tikzpicture}[node distance=1.2cm]
+  \node[tag] (a) {default};
+  \node[tag=red, right=of a] (b) {red};
+  \node[tag=green, right=of b] (c) {green};
+  \draw[->, nodes={above, text=gray}] (a) -- node {x} (b) -- node {y} (c);
+\end{tikzpicture}

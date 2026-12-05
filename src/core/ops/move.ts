@@ -99,10 +99,11 @@ export function moveNode(doc: ParsedDoc, id: Id, center: Pt, opts: MoveOptions):
       const isH = sol.direction === "left" || sol.direction === "right";
       const ndv = isH ? nd[1] : nd[0];
       // Keep the short `right=of a` form if the user wrote it and the distance still matches.
-      distText = !pl.distance && Math.abs(d - ndv) < 0.03 * CM ? "" : fmtLen(d, unit, CM, step);
+      distText = !pl.distance && !pl.legacy && Math.abs(d - ndv) < 0.03 * CM ? "" : fmtLen(d, unit, CM, step);
     }
-    const tgt = targetText(pl.entry.value ?? "");
-    const newText = `${sol.direction}=${distText ? distText + " " : ""}of ${tgt}`;
+    // Legacy `below of=a` can't carry a distance: upgrade it to positioning + on grid.
+    const tgt = pl.legacy ? (pl.entry.value ?? "").replace(/^{|}$/g, "").trim() : targetText(pl.entry.value ?? "");
+    const newText = `${sol.direction}=${distText ? distText + " " : ""}of ${tgt}${pl.legacy ? ", on grid" : ""}`;
     return minimalEdit(src, pl.entry.from, pl.entry.to, newText);
   }
 

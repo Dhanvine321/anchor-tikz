@@ -1,0 +1,1 @@
+{ "id": "mlp", "title": "MLP", "category": "Neural networks", "description": "Fully connected 3-4-4-2 network drawn with \\foreach.", "tags": ["neural network", "perceptron", "foreach"] }

@@ -1,0 +1,1 @@
+{ "id": "commutative-square", "title": "Commutative square", "category": "Maths", "description": "Four objects and four morphisms in plain TikZ (tikz-cd export is planned).", "tags": ["category theory", "commutative diagram", "maths"] }

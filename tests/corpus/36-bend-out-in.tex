@@ -1,0 +1,10 @@
+\begin{tikzpicture}[every node/.style={circle, draw}, >=Stealth]
+  \node (a) at (0,0) {a};
+  \node (b) at (3,0) {b};
+  \node (c) at (1.5,2) {c};
+  \draw[->] (a) to[bend left] (b);
+  \draw[->] (b) to[bend left=45] (a);
+  \draw[->] (a) to[out=90, in=180] (c);
+  \draw[->] (c) to[out=0, in=90, looseness=1.5] (b);
+  \draw[->, red] (c) to[out=45, in=135, looseness=6] (c);
+\end{tikzpicture}

@@ -1,0 +1,11 @@
+\usetikzlibrary{fit, backgrounds, positioning}
+\begin{tikzpicture}[node distance=8mm]
+  \node[draw] (a) {Embed};
+  \node[draw, right=of a] (b) {Attend};
+  \node[draw, right=of b] (c) {Project};
+  \begin{scope}[on background layer]
+    \node[fill=gray!15, rounded corners, fit=(a)(b)(c), inner sep=4mm, label=above:Encoder] (enc) {};
+  \end{scope}
+  \draw[->] (a) -- (b);
+  \draw[->] (b) -- (c);
+\end{tikzpicture}

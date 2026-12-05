@@ -1,0 +1,8 @@
+\usetikzlibrary{decorations.pathmorphing, patterns}
+\begin{tikzpicture}
+  \fill[pattern=north east lines] (-0.3,0) rectangle (0,2);
+  \draw[thick] (0,0) -- (0,2);
+  \draw[decorate, decoration={coil, segment length=4pt, amplitude=6pt}] (0,1) -- (3,1);
+  \node[draw, fill=gray!20, minimum size=1cm] (m) at (3.5,1) {$m$};
+  \draw[->] (m.east) -- ++(1,0) node[right] {$x$};
+\end{tikzpicture}

@@ -1,0 +1,18 @@
+% Commutative square: g o f = k o h.
+% Libraries: positioning, arrows.meta
+\tikzset{
+  object/.style={inner sep=4pt},
+  morphism/.style={-{Stealth[length=2mm]}},
+  arrow label/.style={font=\small}
+}
+\begin{tikzpicture}[node distance=2.2cm, on grid]
+  \node[object] (A) {$A$};
+  \node[object, right=2.8cm of A] (B) {$B$};
+  \node[object, below=of A] (C) {$C$};
+  \node[object, below=of B] (D) {$D$};
+
+  \draw[morphism] (A) -- node[arrow label, above] {$f$} (B);
+  \draw[morphism] (A) -- node[arrow label, left] {$h$} (C);
+  \draw[morphism] (B) -- node[arrow label, right] {$g$} (D);
+  \draw[morphism] (C) -- node[arrow label, below] {$k$} (D);
+\end{tikzpicture}
