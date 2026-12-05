@@ -1,0 +1,29 @@
+name: Bug report
+description: Something renders wrong, or an edit mangled your TikZ
+labels: [bug]
+body:
+  - type: textarea
+    id: tikz
+    attributes:
+      label: TikZ source
+      description: The smallest tikzpicture that shows the problem (or a share link).
+      render: latex
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      placeholder: "Dragged node b to the right…"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS

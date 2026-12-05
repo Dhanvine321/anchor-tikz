@@ -1,6 +1,6 @@
 // Dev helper: screenshots + console errors for the landing page and editor.
 import { chromium } from "@playwright/test";
-const base = process.argv[2] ?? "http://localhost:3100";
+const base = process.argv[2] ?? "http://localhost:3000";
 const out = process.argv[3] ?? ".shots";
 const browser = await chromium.launch();
 const errors = [];

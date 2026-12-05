@@ -1,0 +1,15 @@
+name: Template idea
+description: Suggest a template (or open a PR — see CONTRIBUTING.md)
+labels: [template]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Template name
+    validations:
+      required: true
+  - type: textarea
+    id: tikz
+    attributes:
+      label: TikZ (clean, semantic, commented if you have it)
+      render: latex

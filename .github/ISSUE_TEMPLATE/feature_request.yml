@@ -1,0 +1,15 @@
+name: Feature request
+description: A TikZ feature Anchor should understand, or an editor capability
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to do?
+    validations:
+      required: true
+  - type: textarea
+    id: tikz
+    attributes:
+      label: Example TikZ (what you'd want Anchor to write or understand)
+      render: latex
