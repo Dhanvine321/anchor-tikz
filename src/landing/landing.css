@@ -1,0 +1,292 @@
+/* Landing-page-only styles. Tokens come from globals.css. */
+
+/* ── Hero mini-editor ─────────────────────────────────────────────── */
+
+/* Graph paper: minor lines every 1/5 of a major square. */
+.hero-canvas-grid {
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: -1px -1px;
+  mask-image: radial-gradient(ellipse at center, black 55%, transparent 100%);
+}
+
+.hero-node {
+  /* KaTeX's own 1.21em scale is right for 10pt TeX text relative to cm-based nodes. */
+  box-shadow: 0 1px 0 var(--paper-3);
+  transition: border-color 150ms ease;
+}
+.hero-node .katex {
+  pointer-events: none;
+}
+
+.hero-mark {
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: var(--accent-ink) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  transition:
+    background-color 1.2s ease,
+    box-shadow 1.2s ease,
+    color 1.2s ease;
+}
+.hero-mark[data-fade] {
+  background: transparent;
+  box-shadow: 0 0 0 1px transparent;
+  color: inherit !important;
+}
+
+.hero-ext {
+  stroke-width: 0.012;
+  stroke-dasharray: 0.04 0.04;
+  opacity: 0.7;
+}
+.hero-dim-label,
+.hero-anchor-label,
+.hero-scale-label {
+  font-family: var(--font-mono);
+  stroke: var(--paper);
+  stroke-width: 0.07;
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.hero-dim-label {
+  font-size: 0.23px;
+  fill: var(--accent-ink);
+}
+.hero-anchor-label {
+  font-size: 0.19px;
+  fill: var(--accent-ink);
+}
+.hero-scale-label {
+  font-size: 0.17px;
+  fill: var(--muted);
+  stroke-width: 0;
+}
+.hero-dims {
+  animation: dims-in 200ms ease-out;
+}
+@keyframes dims-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── Shared drawing motifs ────────────────────────────────────────── */
+
+/* Stroke draw-in: give the path pathLength="1". */
+.draw-in {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1.4s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ── Feature illustrations (CSS-only, so reduced-motion freezes them on their final frame) ── */
+
+.fx {
+  transform-box: view-box;
+}
+
+/* 1 · Semantic code */
+.fx-strike {
+  stroke-dasharray: 1;
+  animation: fx-strike 4s ease-in-out infinite;
+}
+@keyframes fx-strike {
+  0%,
+  15% {
+    stroke-dashoffset: 1;
+  }
+  35%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+.fx-old {
+  animation: fx-old 4s ease-in-out infinite;
+  opacity: 0.35;
+}
+@keyframes fx-old {
+  0%,
+  20% {
+    opacity: 1;
+  }
+  40%,
+  100% {
+    opacity: 0.35;
+  }
+}
+.fx-new {
+  animation: fx-new 4s ease-in-out infinite;
+}
+@keyframes fx-new {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  60%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 2 · Edges that stick: node bobs; the edge rotates/scales about its fixed start anchor. */
+.fx-bob {
+  animation: fx-bob 3.6s ease-in-out infinite alternate;
+}
+/* Same keyframe stops for both, so the edge end stays on the node's west anchor. */
+@keyframes fx-bob {
+  from {
+    transform: translateY(-20px);
+  }
+  50% {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(20px);
+  }
+}
+.fx-follow {
+  transform-origin: 70px 60px;
+  animation: fx-follow 3.6s ease-in-out infinite alternate;
+}
+@keyframes fx-follow {
+  from {
+    transform: rotate(-21.8deg) scaleX(1.077);
+  }
+  50% {
+    transform: rotate(0deg) scaleX(1);
+  }
+  to {
+    transform: rotate(21.8deg) scaleX(1.077);
+  }
+}
+
+/* 3 · Edit existing TikZ: a number flips while the rest stays put. */
+.fx-flip-a {
+  animation: fx-flip-a 3.2s steps(1) infinite;
+}
+.fx-flip-b {
+  animation: fx-flip-b 3.2s steps(1) infinite;
+  opacity: 0;
+}
+@keyframes fx-flip-a {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes fx-flip-b {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.fx-slide {
+  animation: fx-slide 3.2s steps(1) infinite;
+}
+@keyframes fx-slide {
+  0% {
+    transform: none;
+  }
+  50% {
+    transform: translateX(14px);
+  }
+}
+
+/* 4 · Shared styles: one swatch drives every node. */
+.fx-fill {
+  animation: fx-fill 4.5s ease-in-out infinite;
+  fill: var(--accent-soft);
+}
+@keyframes fx-fill {
+  0%,
+  28% {
+    fill: var(--paper);
+  }
+  36%,
+  62% {
+    fill: var(--accent-soft);
+  }
+  70%,
+  100% {
+    fill: var(--paper-3);
+  }
+}
+
+/* 5 · Templates: connections draw in. */
+.fx-wire {
+  stroke-dasharray: 1;
+  animation: fx-wire 4s ease-in-out infinite;
+}
+@keyframes fx-wire {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  45%,
+  90% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+/* 6 · Sketch → TikZ: wobbly strokes resolve into clean ones. */
+.fx-sketch {
+  animation: fx-sketch 4.4s ease-in-out infinite;
+  opacity: 0.25;
+}
+@keyframes fx-sketch {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0.18;
+  }
+}
+.fx-clean {
+  animation: fx-clean 4.4s ease-in-out infinite;
+}
+@keyframes fx-clean {
+  0%,
+  40% {
+    opacity: 0;
+  }
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ── Templates strip ──────────────────────────────────────────────── */
+.strip-fade {
+  mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 48px), transparent);
+}
+.strip-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+/* ── FAQ ──────────────────────────────────────────────────────────── */
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq details[open] .faq-plus {
+  transform: rotate(45deg);
+}

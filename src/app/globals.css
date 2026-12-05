@@ -1,26 +1,104 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ── Design tokens ────────────────────────────────────────────────────────
+   "Precision drawing on graph paper": paper, ink, one vermilion accent.
+   --accent is for marks (dots, strokes, fills behind white text);
+   --accent-ink is the darker/lighter variant that passes AA as text. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #f7f5ef;
+  --paper-2: #efece3;
+  --paper-3: #e6e2d6;
+  --ink: #14213d;
+  --ink-2: #3d4763;
+  --muted: #646c80;
+  --rule: #d8d3c5;
+  --grid: rgb(20 33 61 / 0.09);
+  --accent: #e4572e;
+  --accent-ink: #b33c17;
+  --accent-soft: rgb(228 87 46 / 0.12);
+  --on-accent: #ffffff;
+  --code-bg: #fbfaf6;
+  --tok-command: #1d4ed8;
+  --tok-option: #9a3412;
+  --tok-number: #0f766e;
+  --tok-name: #7c2d92;
+  --tok-comment: #8a8f9c;
+  --tok-math: #a16207;
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #0c1322;
+  --paper-2: #121b2e;
+  --paper-3: #1a2640;
+  --ink: #ebe8df;
+  --ink-2: #b9bdc9;
+  --muted: #8d93a3;
+  --rule: #263352;
+  --grid: rgb(235 232 223 / 0.07);
+  --accent: #ff6a3d;
+  --accent-ink: #ff8b66;
+  --accent-soft: rgb(255 106 61 / 0.15);
+  --on-accent: #1a0d08;
+  --code-bg: #0f182a;
+  --tok-command: #7aa7ff;
+  --tok-option: #f5a66b;
+  --tok-number: #5fd4c4;
+  --tok-name: #d59bf0;
+  --tok-comment: #6c7488;
+  --tok-math: #e7c56b;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-grid: var(--grid);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-code-bg: var(--code-bg);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--paper);
+  color: var(--ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Faint dot grid, used as the "graph paper" background. */
+.paper-grid {
+  background-image: radial-gradient(var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
