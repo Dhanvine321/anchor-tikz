@@ -16,6 +16,19 @@ test.describe("app", () => {
     expect(out).toContain(String.raw`\node[block, right=of input] (hidden) {Hidden};`);
   });
 
+  test("Clear asks first, empties the diagram, and undo brings it back", async ({ page }) => {
+    await openStarter(page);
+    const before = await code(page);
+    page.once("dialog", (d) => d.dismiss());
+    await page.getByRole("button", { name: "Clear diagram" }).click();
+    expect(await code(page)).toBe(before);
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: "Clear diagram" }).click();
+    await expect.poll(() => code(page)).not.toContain("\\node");
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => code(page)).toBe(before);
+  });
+
   test("templates dialog opens a template", async ({ page }) => {
     await openStarter(page);
     await page.getByRole("button", { name: "Templates" }).click();

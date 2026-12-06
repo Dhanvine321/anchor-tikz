@@ -52,7 +52,6 @@ export interface EditorState {
   cursor: { x: number; y: number } | null;
   pictureIndex: number;
   dialog: null | "templates" | "export" | "settings" | "ai" | "mlp" | "import" | "shortcuts" | "projects";
-  underlay: { url: string; opacity: number; visible: boolean } | null;
 
   load(source: string, opts?: { name?: string; id?: string; keepHistory?: boolean; pictureIndex?: number }): void;
   dispatch(edits: TextEdit[], meta: { origin: Origin; tx?: string; select?: Id[] | ((doc: ParsedDoc) => Id[]) }): void;
@@ -112,7 +111,6 @@ export const useEditor = create<EditorState>((set, get) => ({
   cursor: null,
   pictureIndex: 0,
   dialog: null,
-  underlay: null,
 
   load(source, opts = {}) {
     const prev = get();

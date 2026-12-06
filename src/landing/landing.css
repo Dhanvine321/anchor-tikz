@@ -274,6 +274,13 @@
   }
 }
 
+/* Phones: only the card on screen animates (looping SVG animations repaint every frame). */
+@media (max-width: 639px) {
+  [data-fx-card]:not([data-inview]) [class*="fx-"] {
+    animation-play-state: paused;
+  }
+}
+
 /* ── Templates strip ──────────────────────────────────────────────── */
 .strip-fade {
   mask-image: linear-gradient(90deg, transparent, black 24px, black calc(100% - 48px), transparent);

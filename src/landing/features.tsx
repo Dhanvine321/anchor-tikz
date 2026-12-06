@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { SectionHeading } from "./marks";
-import { Reveal } from "./reveal";
+import { FxInView, Reveal } from "./reveal";
 
 /* Each illustration is a 200×120 SVG animated with CSS only (see landing.css), so it costs
    no JavaScript and freezes on a meaningful frame under prefers-reduced-motion. */
@@ -252,15 +252,16 @@ export function Features() {
           }
           lede="Everything you do on the canvas is written down the way you'd say it: next to, below, aligned with, the same style as."
         />
-        <ul className="grid overflow-hidden rounded-lg border border-rule bg-rule [gap:1px] sm:grid-cols-2 lg:grid-cols-3">
+        <FxInView className="grid overflow-hidden rounded-lg border border-rule bg-rule [gap:1px] sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f, i) => (
-            <li key={f.title} className="bg-paper">
+            <li key={f.title} className="bg-paper" data-fx-card>
               <Reveal delay={(i % 3) * 0.06} className="flex h-full flex-col">
-                <div className="paper-grid relative aspect-[5/3] border-b border-rule bg-paper-2/40">
+                {/* Phones: a shorter figure; sm+ keeps the 5:3 figure. */}
+                <div className="paper-grid relative h-40 border-b border-rule bg-paper-2/40 sm:h-auto sm:aspect-[5/3]">
                   <span className="absolute top-3 left-3.5 font-mono text-[10.5px] text-ink-2">Fig. 3{"abcdef"[i]}</span>
                   {f.ill}
                 </div>
-                <div className="flex flex-1 flex-col p-5 sm:p-6">
+                <div className="flex flex-1 flex-col p-4 sm:p-6">
                   <h3 className="flex flex-wrap items-center gap-2 text-[1.05rem] font-semibold text-ink">
                     {f.title}
                     {f.badge && (
@@ -274,7 +275,7 @@ export function Features() {
               </Reveal>
             </li>
           ))}
-        </ul>
+        </FxInView>
       </div>
     </section>
   );

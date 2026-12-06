@@ -1,10 +1,11 @@
 /** Global keyboard shortcuts (ignored while typing in inputs or CodeMirror). */
 import { useEffect } from "react";
-import type { Id } from "@/core/ir";
+import type { Id, IRNode } from "@/core/ir";
 import { copyText, deleteItems, group, pasteText, zOrder } from "@/core/ops/edit";
 import { moveNodes } from "@/core/ops/move";
 import { useEditor, type Tool } from "./store";
 import { fitView, zoomBy } from "./viewport";
+import { stepFontSize } from "./font";
 
 const CM = 28.45274;
 
@@ -25,6 +26,8 @@ export const SHORTCUTS: [string, string][] = [
   ["Ctrl A", "Select all"],
   ["Ctrl G", "Group as scope"],
   ["] / [", "Bring to front / send to back"],
+  ["Ctrl ] / Ctrl [", "Larger / smaller text"],
+  ["Right-click", "Object menu: text size, detach / reattach wires, delete"],
   ["?", "Show shortcuts"],
 ];
 
@@ -47,6 +50,12 @@ export function useShortcuts() {
         e.preventDefault();
         if (e.shiftKey) s.redo();
         else s.undo();
+        return;
+      }
+      if (mod && (e.key === "]" || e.key === "[")) {
+        e.preventDefault();
+        const nodes = s.selection.map((id) => s.doc.byId.get(id)).filter((n): n is IRNode => n?.type === "node" && !n.isCoordinate && !n.readonly);
+        if (nodes.length) s.dispatch(nodes.flatMap((n) => stepFontSize(s.doc, n, e.key === "]" ? 1 : -1)), { origin: "canvas" });
         return;
       }
       if (mod && k === "y") {

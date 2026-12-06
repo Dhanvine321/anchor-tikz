@@ -32,6 +32,7 @@ import { setEdgeLabel, setEdgeRoute } from "@/core/ops/edge";
 import { fmt, PT_PER } from "@/core/tikz/units";
 import { Button, Field, Input, Select, Tip } from "@/components/ui";
 import { useEditor } from "../store";
+import { FONT_SIZES, FONT_STYLES, setFontSize, setFontStyle, sizeIndex, splitFont } from "../font";
 
 const SWATCHES = ["none", "white", "blue!15", "red!15", "green!15", "yellow!30", "orange!25", "gray!20", "black!80"];
 
@@ -151,7 +152,10 @@ function NodeProps({ n }: { n: IRNode }) {
   const shape = ["circle", "ellipse", "diamond", "rectangle"].find((k) => keys.includes(k) || optValue(n, "shape") === k) ?? (n.isCoordinate ? "coordinate" : "rectangle");
   const pl = n.placement;
   const isRel = pl.kind === "relative";
-  const earlierNames = doc.diagram.items.filter((i): i is IRNode => i.type === "node" && !!i.name && i.id !== n.id && i.src.stmt.from < n.src.stmt.from).map((i) => i.name!);
+  // Any other named node: if it is written later, the op reorders the code (TikZ needs it defined first).
+  const otherNodes = doc.diagram.items.filter((i): i is IRNode => i.type === "node" && !!i.name && i.id !== n.id && !i.isCoordinate && !i.readonly);
+  const earlierNames = otherNodes.filter((i) => i.src.stmt.from < n.src.stmt.from).map((i) => i.name!);
+  const targetNames = otherNodes.map((i) => i.name!);
   const relDist = isRel && pl.distance ? pl.distance.map((d) => `${fmt(d.value)}${d.unit}`).join(" and ") : "";
   const relTarget = isRel ? (doc.byId.get(pl.of.node) as IRNode | undefined)?.name ?? "" : "";
   const dist = useCommit(relDist, (v) => isRel && run(setRelativePlacement(st().doc, n.id, pl.direction, v, relTarget + (pl.of.anchor ? `.${pl.of.anchor}` : ""))));
@@ -165,6 +169,7 @@ function NodeProps({ n }: { n: IRNode }) {
   const minH = useCommit(optValue(n, "minimum height") ?? minSize ?? "", (v) => run(setNodeSize(st().doc, n.id, { h: v })));
   const minD = useCommit(minSize ?? optValue(n, "minimum width") ?? "", (v) => run(setNodeSize(st().doc, n.id, { size: v })));
   const fill = useCommit(optValue(n, "fill") ?? "", (v) => run(setOption(st().doc, n.id, "fill", v || null)));
+  const rot = useCommit(optValue(n, "rotate") ?? "", (v) => run(setOption(st().doc, n.id, "rotate", v.trim() && Number(v) !== 0 ? v.trim() : null)));
   const styles = doc.diagram.styles.filter((s) => !s.name.startsWith("every "));
 
   return (
@@ -183,7 +188,7 @@ function NodeProps({ n }: { n: IRNode }) {
       {!n.readonly && (
         <Section title="Position">
           <div className="flex gap-1">
-            <Button size="sm" variant="outline" data-active={isRel} className={isRel ? "border-accent" : ""} onClick={() => !isRel && earlierNames[0] && run(setRelativePlacement(st().doc, n.id, "right", "", earlierNames[earlierNames.length - 1]))} disabled={!earlierNames.length}>
+            <Button size="sm" variant="outline" data-active={isRel} className={isRel ? "border-accent" : ""} onClick={() => !isRel && targetNames[0] && run(setRelativePlacement(st().doc, n.id, "right", "", earlierNames[earlierNames.length - 1] ?? targetNames[0]))} disabled={!targetNames.length}>
               Relative
             </Button>
             <Button size="sm" variant="outline" className={!isRel ? "border-accent" : ""} onClick={() => isRel && sn && run(setAbsolutePlacement(st().doc, n.id, fmt(sn.center.x / CM), fmt(sn.center.y / CM)))}>
@@ -199,7 +204,7 @@ function NodeProps({ n }: { n: IRNode }) {
                 <Input {...dist} placeholder="node distance" aria-label="Distance" />
               </Field>
               <Field label="Of">
-                <Select ariaLabel="Relative to" value={relTarget} options={earlierNames} onChange={(v) => run(setRelativePlacement(st().doc, n.id, pl.direction, relDist, v))} />
+                <Select ariaLabel="Relative to" value={relTarget} options={targetNames} onChange={(v) => run(setRelativePlacement(st().doc, n.id, pl.direction, relDist, v))} />
               </Field>
             </>
           ) : (
@@ -245,6 +250,9 @@ function NodeProps({ n }: { n: IRNode }) {
               <Input {...fill} placeholder="e.g. blue!20" aria-label="Fill colour" />
             </div>
           </Field>
+          <Field label="Rotate" hint="degrees, anticlockwise; or drag the ring above a selected node">
+            <Input {...rot} placeholder="0" aria-label="Rotate" />
+          </Field>
           <Field label="Corners">
             <Select ariaLabel="Corners" value={keys.includes("rounded corners") ? "rounded" : "sharp"} options={["sharp", "rounded"]} onChange={(v) => run(setOption(st().doc, n.id, "rounded corners", v === "rounded" ? true : null))} />
           </Field>
@@ -262,14 +270,24 @@ function NodeProps({ n }: { n: IRNode }) {
               </Field>
             </div>
           )}
-          <Field label="Font">
-            <Select
-              ariaLabel="Font size"
-              value={optValue(n, "font") ?? ""}
-              options={[{ value: "", label: "normal" }, "\\tiny", "\\footnotesize", "\\small", "\\large", "\\Large", "\\bfseries", "\\sffamily", "\\small\\sffamily"]}
-              onChange={(v) => run(setOption(st().doc, n.id, "font", v || null))}
-            />
-          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Text size">
+              <Select
+                ariaLabel="Text size"
+                value={String(sizeIndex(sn?.style.fontSize ?? 10))}
+                options={FONT_SIZES.map((f, i) => ({ value: String(i), label: f.label }))}
+                onChange={(v) => run(setFontSize(st().doc, n, FONT_SIZES[Number(v)].cmd))}
+              />
+            </Field>
+            <Field label="Text style">
+              <Select
+                ariaLabel="Text style"
+                value={FONT_STYLES.some((f) => f.value === splitFont(optValue(n, "font")).rest) ? splitFont(optValue(n, "font")).rest : ""}
+                options={FONT_STYLES}
+                onChange={(v) => run(setFontStyle(st().doc, n, v))}
+              />
+            </Field>
+          </div>
         </Section>
       )}
       <ObjectActions ids={[n.id]} single={n} />

@@ -10,7 +10,9 @@ import type { AnchorRef, Id, IRPath, PointExpr } from "@/core/ir";
 import { anchorPoint, cmdsToSvg } from "@/core/layout/geometry";
 import { applyTransform, lengthPt, OPPOSITE_ANCHOR, SIDE_ANCHOR } from "@/core/layout/layout";
 import type { Pt, SceneNode } from "@/core/layout/scene";
-import { addEdge, addNode, addPath, setNodeSize, type PathPoint } from "@/core/ops/edit";
+import { addEdge, addNode, addPath, deleteItems, setNodeSize, setOption, type PathPoint } from "@/core/ops/edit";
+import { stepFontSize } from "../font";
+import { detachRelations, moveNodeLabel, reattachWires, relationsOf, translatePath, type DetachedEnd, type Relation } from "@/core/ops/connect";
 import { makeRelative, moveCoord, moveLabel, moveNodes, reconnectEdge, suggestRelative, transformFor } from "@/core/ops/move";
 import type { ParsedDoc } from "@/core/document";
 import type { CoordSyntax } from "@/core/tikz/syntax";
@@ -28,8 +30,11 @@ type Drag =
   | { kind: "create"; tool: EditorState["tool"]; start: Pt; cur: Pt; startRef: AnchorHit | null; endRef: AnchorHit | null }
   | { kind: "endpoint"; edgeId: Id; end: "from" | "to"; cur: Pt; target: AnchorHit | null; over: SceneNode | null }
   | { kind: "vertex"; base: string; baseDoc: ParsedDoc; pathId: Id; co: CoordSyntax; pe: PointExpr; scope?: Id; relBase?: Pt; tx: string }
+  | { kind: "pathmove"; base: string; baseDoc: ParsedDoc; id: Id; start: Pt; tx: string; moved: boolean }
+  | { kind: "nodelabel"; base: string; baseDoc: ParsedDoc; owner: Id; k: number; start: Pt; startCenter: Pt; tx: string; moved: boolean }
   | { kind: "label"; base: string; baseDoc: ParsedDoc; id: Id; start: Pt; startCenter: Pt; tx: string; moved: boolean }
-  | { kind: "resize"; base: string; baseDoc: ParsedDoc; id: Id; center: Pt; circle: boolean; tx: string };
+  | { kind: "resize"; base: string; baseDoc: ParsedDoc; id: Id; center: Pt; circle: boolean; rotate: number; tx: string }
+  | { kind: "rotate"; base: string; baseDoc: ParsedDoc; id: Id; center: Pt; tx: string; angle: number };
 
 interface Handle {
   at: Pt;
@@ -101,6 +106,9 @@ function pathHandles(doc: ParsedDoc, p: IRPath): Handle[] {
   return out;
 }
 
+/** Wire ends detached from each node this session (by node name), for "Reattach wires". */
+const DETACHED = new Map<string, DetachedEnd[]>();
+
 export function Canvas() {
   const svgRef = useRef<SVGSVGElement>(null);
   const doc = useEditor((s) => s.doc);
@@ -108,7 +116,6 @@ export function Canvas() {
   const view = useEditor((s) => s.view);
   const tool = useEditor((s) => s.tool);
   const hint = useEditor((s) => s.hint);
-  const underlay = useEditor((s) => s.underlay);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -116,6 +123,9 @@ export function Canvas() {
   const [spaceDown, setSpaceDown] = useState(false);
   const [size, setSize] = useState({ w: 800, h: 600 });
   const txCounter = useRef(0);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: Id; flip: boolean } | null>(null);
+
+
 
   const setDragBoth = (d: Drag | null) => {
     dragRef.current = d;
@@ -184,6 +194,7 @@ export function Canvas() {
   };
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (menu) setMenu(null);
     if (e.button === 2) return;
     svgRef.current?.setPointerCapture(e.pointerId);
     const st = useEditor.getState();
@@ -206,7 +217,12 @@ export function Canvas() {
       }
       if (kind === "resize") {
         const sn = st.doc.scene.nodes.get(handle.dataset.owner!);
-        if (sn) setDragBoth({ kind: "resize", base: st.source, baseDoc: st.doc, id: sn.id, center: sn.center, circle: sn.shape === "circle", tx: `resize${++txCounter.current}` });
+        if (sn) setDragBoth({ kind: "resize", base: st.source, baseDoc: st.doc, id: sn.id, center: sn.center, circle: sn.shape === "circle", rotate: sn.rotate || 0, tx: `resize${++txCounter.current}` });
+        return;
+      }
+      if (kind === "rotate") {
+        const sn = st.doc.scene.nodes.get(handle.dataset.owner!);
+        if (sn) setDragBoth({ kind: "rotate", base: st.source, baseDoc: st.doc, id: sn.id, center: sn.center, tx: `rotate${++txCounter.current}`, angle: sn.rotate || 0 });
         return;
       }
       if (kind === "vertex") {
@@ -218,12 +234,28 @@ export function Canvas() {
     }
 
     if (tool === "select") {
-      // A label on a path (e.g. a force vector's $ec F$) moves on its own:
+      // A label on a path (e.g. a force vector's label) moves on its own:
       // dragging rewrites its `above=3mm`-style placement, not the path.
+      const labelEl = (e.target as Element).closest("[data-node-label]") as SVGElement | null;
+      if (labelEl && hitId && !e.shiftKey) {
+        const lid = labelEl.dataset.nodeLabel!;
+        const lsn = st.doc.scene.nodes.get(lid);
+        const k = Number(lid.split("#label")[1]);
+        if (lsn && Number.isFinite(k)) {
+          st.select([hitId]);
+          setDragBoth({ kind: "nodelabel", base: st.source, baseDoc: st.doc, owner: hitId, k, start: p, startCenter: lsn.center, tx: `nlabel${++txCounter.current}`, moved: false });
+          return;
+        }
+      }
       const hitItem = hitId ? st.doc.byId.get(hitId) : undefined;
       if (hitItem?.type === "node" && hitItem.placement.kind === "onPath" && !e.shiftKey && st.doc.scene.nodes.has(hitItem.id)) {
         st.select([hitItem.id]);
         setDragBoth({ kind: "label", base: st.source, baseDoc: st.doc, id: hitItem.id, start: p, startCenter: st.doc.scene.nodes.get(hitItem.id)!.center, tx: `label${++txCounter.current}`, moved: false });
+        return;
+      }
+      if (hitItem && (hitItem.type === "path" || hitItem.type === "edge") && !e.shiftKey && translatePath(st.doc, hitItem.id, { x: 1, y: 0 }).length) {
+        st.select([hitItem.id]);
+        setDragBoth({ kind: "pathmove", base: st.source, baseDoc: st.doc, id: hitItem.id, start: p, tx: `pmove${++txCounter.current}`, moved: false });
         return;
       }
       if (hitId) {
@@ -315,10 +347,41 @@ export function Canvas() {
         // Symmetric about the centre, so the node's placement is untouched.
         const step = snapping ? 0.1 * CM : 0.01 * CM;
         const q = (v: number) => fmt(Math.max(step, Math.round((2 * Math.abs(v)) / step) * step) / CM) + "cm";
-        const dx = p.x - d.center.x;
-        const dy = p.y - d.center.y;
+        // Measure in the node's own frame, so a rotated node resizes along its own axes.
+        const a = (-d.rotate * Math.PI) / 180;
+        const vx = p.x - d.center.x;
+        const vy = p.y - d.center.y;
+        const dx = vx * Math.cos(a) - vy * Math.sin(a);
+        const dy = vx * Math.sin(a) + vy * Math.cos(a);
         const edits = d.circle ? setNodeSize(d.baseDoc, d.id, { size: q(Math.max(Math.abs(dx), Math.abs(dy))) }) : setNodeSize(d.baseDoc, d.id, { w: q(dx), h: q(dy) });
         st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
+        break;
+      }
+      case "pathmove": {
+        let delta = { x: p.x - d.start.x, y: p.y - d.start.y };
+        if (!d.moved && Math.hypot(delta.x, delta.y) * st.view.zoom < 3) return;
+        if (snapping) delta = { x: Math.round(delta.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(delta.y / (0.25 * CM)) * 0.25 * CM };
+        st.dispatchFrom(d.base, translatePath(d.baseDoc, d.id, delta), { origin: "canvas", tx: d.tx });
+        dragRef.current = { ...d, moved: true };
+        break;
+      }
+      case "rotate": {
+        // The handle sits straight above the node, i.e. at 90° when unrotated.
+        let ang = (Math.atan2(p.y - d.center.y, p.x - d.center.x) * 180) / Math.PI - 90;
+        ang = ((((ang + 180) % 360) + 360) % 360) - 180;
+        ang = snapping ? Math.round(ang / 15) * 15 : Math.round(ang);
+        if (ang === -180) ang = 180;
+        const edits = setOption(d.baseDoc, d.id, "rotate", ang === 0 ? null : String(ang));
+        st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
+        setDragBoth({ ...d, angle: ang });
+        break;
+      }
+      case "nodelabel": {
+        const delta = { x: p.x - d.start.x, y: p.y - d.start.y };
+        if (!d.moved && Math.hypot(delta.x, delta.y) * st.view.zoom < 3) return;
+        const edits = moveNodeLabel(d.baseDoc, d.owner, d.k, { x: d.startCenter.x + delta.x, y: d.startCenter.y + delta.y });
+        st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
+        dragRef.current = { ...d, moved: true };
         break;
       }
       case "label": {
@@ -348,6 +411,16 @@ export function Canvas() {
           } else if (snapping) v = { x: Math.round(v.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(v.y / (0.25 * CM)) * 0.25 * CM };
           q = { x: d.relBase.x + v.x, y: d.relBase.y + v.y };
         } else if (snapping) q = { x: Math.round(p.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(p.y / (0.25 * CM)) * 0.25 * CM };
+        // Over a named node's anchor: link the end to it, e.g. (R1.west).
+        const near = nearAnchors(d.baseDoc.scene, p, st.view.zoom, names);
+        const target = near.snap && d.baseDoc.byId.get(near.snap.ref.node);
+        if (near.snap && target?.type === "node" && target.name && !(d.pe.kind === "rel" && d.pe.rel === "+")) {
+          setAnchors({ shown: near.shown, snap: near.snap });
+          const ref = near.snap.ref.anchor ? `${target.name}.${near.snap.ref.anchor}` : target.name;
+          st.dispatchFrom(d.base, [{ from: d.co.from, to: d.co.to, insert: `(${ref})` }], { origin: "canvas", tx: d.tx });
+          break;
+        }
+        setAnchors(near.shown.length ? { shown: near.shown, snap: null } : { shown: [], snap: null });
         const edits = moveCoord(d.baseDoc, d.co, d.pe, d.scope, q, d.relBase);
         st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
         break;
@@ -391,6 +464,7 @@ export function Canvas() {
       }
       return;
     }
+    if (d.kind === "vertex") setAnchors({ shown: [], snap: null });
     if (d.kind === "endpoint") {
       setAnchors({ shown: [], snap: null });
       const ref: AnchorRef | null = d.target?.ref ?? (d.over ? { node: d.over.id } : null);
@@ -510,7 +584,20 @@ export function Canvas() {
         onPointerUp={onPointerUp}
         onPointerLeave={() => useEditor.getState().set({ cursor: null })}
         onDoubleClick={onDoubleClick}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const hit = (document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element)).closest("[data-id]") as SVGElement | null;
+          const st = useEditor.getState();
+          // Thin arrows are hard to hit exactly: fall back to the nearest object within a few pixels.
+          const id = hit?.dataset.id ?? pickNear(st.doc, toWorld(e.clientX, e.clientY), 8 / st.view.zoom);
+          if (!id || !st.doc.byId.has(id)) return setMenu(null);
+          if (!useEditor.getState().selection.includes(id)) useEditor.getState().select([id]);
+          const r = svgRef.current!.getBoundingClientRect();
+          // Keep the menu inside the canvas (it is clipped at the edges).
+          const mx = Math.max(4, Math.min(e.clientX - r.left, r.width - 210));
+          // Open the Detach submenu to the left when there is no room on the right.
+          setMenu({ x: mx, y: Math.max(4, Math.min(e.clientY - r.top, r.height - 240)), id, flip: mx + 210 + 300 > r.width });
+        }}
       >
         <defs>
           <pattern id="grid-minor" width={minor} height={minor} patternUnits="userSpaceOnUse" x={view.panX} y={view.panY}>
@@ -529,10 +616,9 @@ export function Canvas() {
         </g>
 
         <g transform={`translate(${view.panX} ${view.panY}) scale(${zoom})`}>
-          {underlay?.visible && <image href={underlay.url} x={-10 * CM} y={-6 * CM} width={20 * CM} height={12 * CM} opacity={underlay.opacity} preserveAspectRatio="xMidYMid meet" />}
           {doc.scene.items.map((it) =>
             it.kind === "node" ? (
-              <g key={it.id} data-id={it.isLabel ? it.ownerId : it.id} className={cn(tool === "select" && "cursor-move")}>
+              <g key={it.id} data-id={it.isLabel ? it.ownerId : it.id} data-node-label={it.isLabel ? it.id : undefined} className={cn(tool === "select" && "cursor-move")}>
                 <NodeView n={it} />
                 <rect x={it.center.x - it.hw - 2} y={-it.center.y - it.hh - 2} width={2 * it.hw + 4} height={2 * it.hh + 4} fill="transparent" />
               </g>
@@ -548,7 +634,25 @@ export function Canvas() {
           {selectedNodes.map((n) => {
             const resizable = selectedNodes.length === 1 && !n.readonly && n.shape !== "coordinate" && !n.isLabel;
             return (
-            <g key={`sel-${n.id}`}>
+            <g key={`sel-${n.id}`} transform={n.rotate ? `rotate(${-n.rotate} ${n.center.x} ${-n.center.y})` : undefined}>
+              {resizable && (
+                <g>
+                  <line x1={n.center.x} x2={n.center.x} y1={-n.center.y - n.hh - n.outerSep - px(3)} y2={-n.center.y - n.hh - n.outerSep - px(20)} stroke="var(--accent)" strokeWidth={px(1)} pointerEvents="none" />
+                  <circle
+                    data-handle="rotate"
+                    data-owner={n.id}
+                    cx={n.center.x}
+                    cy={-n.center.y - n.hh - n.outerSep - px(25)}
+                    r={px(5)}
+                    fill="#fff"
+                    stroke="var(--accent)"
+                    strokeWidth={px(1.5)}
+                    style={{ cursor: "grab" }}
+                  >
+                    <title>Rotate (snaps to 15°, Alt for free)</title>
+                  </circle>
+                </g>
+              )}
               <rect
                 x={n.center.x - n.hw - n.outerSep - px(3)}
                 y={-n.center.y - n.hh - n.outerSep - px(3)}
@@ -688,12 +792,27 @@ export function Canvas() {
           {relation.text}
         </Chip>
       )}
+      {drag?.kind === "rotate" && (
+        <Chip x={drag.center.x * zoom + view.panX} y={-drag.center.y * zoom + view.panY - 18} mono>
+          {`rotate=${drag.angle}`}
+        </Chip>
+      )}
       {anchors.snap && (
         <Chip x={anchors.snap.at.x * zoom + view.panX} y={-anchors.snap.at.y * zoom + view.panY - 18} mono>
           {anchors.snap.label}
         </Chip>
       )}
       {hint && <HintChip hint={hint} />}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          id={menu.id}
+          flip={menu.flip}
+          detached={DETACHED}
+          onClose={() => setMenu(null)}
+        />
+      )}
       <LabelEditor />
       <Rulers w={size.w} h={size.h} />
     </div>
@@ -821,4 +940,136 @@ function Rulers({ w, h }: { w: number; h: number }) {
       </svg>
     </>
   );
+}
+
+/** Right-click menu for a canvas object. */
+type MenuItem = { label: string; hint?: string; disabled?: boolean; sub?: MenuItem[]; run: () => void };
+
+function ContextMenu({ x, y, id, flip, detached, onClose }: { x: number; y: number; id: Id; flip: boolean; detached: Map<string, DetachedEnd[]>; onClose: () => void }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const st = useEditor.getState();
+  const doc = st.doc;
+  const it = doc.byId.get(id);
+  if (!it) return null;
+  const node = it.type === "node" ? it : null;
+  const ends = node?.name ? detached.get(node.name) : undefined;
+  const canReattach = !!ends && reattachWires(doc, ends).length > 0;
+  const items: MenuItem[] = [];
+  if (node && !node.isCoordinate) {
+    items.push({ label: "Edit label", run: () => st.set({ editingLabel: id, selection: [id] }) });
+    const pt = doc.scene.nodes.get(id)?.style.fontSize ?? 10;
+    items.push({ label: "Larger text", hint: "Ctrl+]", disabled: !!node.readonly || pt >= 24.8, run: () => st.run(stepFontSize(doc, node, 1)) });
+    items.push({ label: "Smaller text", hint: "Ctrl+[", disabled: !!node.readonly || pt <= 5.1, run: () => st.run(stepFontSize(doc, node, -1)) });
+  }
+  // "Detach": every relationship of this object (for a label on an arrow, the arrow's).
+  const relId = node?.placement.kind === "onPath" ? node.placement.owner : id;
+  const rels = relationsOf(doc, relId);
+  const detach = (list: Relation[]) => {
+    const r = detachRelations(useEditor.getState().doc, list);
+    if (!r.edits.length) return;
+    for (const e of r.ends) detached.set(e.name, [...(detached.get(e.name) ?? []), e]);
+    st.dispatch(r.edits, { origin: "canvas", select: [relId] });
+    st.notify(list.length > 1 ? "Detached. Drag to move; drop a wire end on an anchor to connect it again." : `Detached: ${list[0].label}`);
+  };
+  const sub: MenuItem[] = rels.map((r) => ({ label: r.label, run: () => detach([r]) }));
+  if (rels.length > 1) sub.push({ label: "All of the above", run: () => detach(rels) });
+  items.push({ label: node?.placement.kind === "onPath" ? "Detach arrow" : "Detach", hint: rels.length ? undefined : "nothing attached", disabled: !rels.length, sub, run: () => {} });
+  if (node && node.placement.kind !== "onPath") {
+    items.push({
+      label: "Reattach wires",
+      hint: ends ? undefined : "nothing detached",
+      disabled: !canReattach,
+      run: () => {
+        const edits = reattachWires(useEditor.getState().doc, ends!);
+        if (!edits.length) return;
+        detached.delete(node.name!);
+        st.dispatch(edits, { origin: "canvas", select: [id] });
+        st.notify(`Wires reattached to ${node.name}.`);
+      },
+    });
+  }
+  items.push({ label: "Delete", run: () => st.run(deleteItems(doc, [id])) });
+  return (
+    <div
+      role="menu"
+      aria-label="Object menu"
+      className="absolute z-30 min-w-48 rounded-md border border-rule bg-paper p-1 text-sm text-ink shadow-lg"
+      style={{ left: x, top: y }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {items.map((m, i) => (
+        <div key={`${i}-${m.label}`} className="relative" onMouseEnter={() => setOpen(m.sub ? i : null)}>
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup={m.sub ? "menu" : undefined}
+            aria-expanded={m.sub ? open === i : undefined}
+            disabled={m.disabled}
+            onClick={() => {
+              if (m.sub) return setOpen(open === i ? null : i);
+              onClose();
+              m.run();
+            }}
+            className={ITEM_CLS}
+          >
+            <span>{m.label}</span>
+            {m.hint && <span className="font-mono text-[11px] text-ink-2">{m.hint}</span>}
+            {m.sub && !m.disabled && <span className="text-ink-2">{flip ? "‹" : "›"}</span>}
+          </button>
+          {m.sub && open === i && !m.disabled && (
+            <div role="menu" aria-label={m.label} className={`absolute top-[-5px] z-40 max-h-80 w-max max-w-80 overflow-y-auto rounded-md border border-rule bg-paper p-1 shadow-lg ${flip ? "right-full mr-1" : "left-full ml-1"}`}>
+              {m.sub.map((c, j) => (
+                <button
+                  key={`${j}-${c.label}`}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onClose();
+                    c.run();
+                  }}
+                  className={`${ITEM_CLS} ${j === m.sub!.length - 1 && m.sub!.length > 1 ? "mt-1 border-t border-rule pt-1.5" : ""}`}
+                >
+                  <span>{c.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const ITEM_CLS = "flex w-full items-center justify-between gap-4 rounded px-2 py-1 text-left hover:bg-paper-2 disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent";
+
+/** Nearest node or path to p within tol (world units), for forgiving right-clicks. */
+function pickNear(doc: ParsedDoc, p: Pt, tol: number): Id | undefined {
+  let best: { id: Id; d: number } | undefined;
+  const consider = (id: Id, d: number) => {
+    if (d <= tol && (!best || d < best.d)) best = { id, d };
+  };
+  for (const n of doc.scene.nodes.values()) {
+    const dx = Math.max(0, Math.abs(p.x - n.center.x) - n.hw);
+    const dy = Math.max(0, Math.abs(p.y - n.center.y) - n.hh);
+    consider(n.isLabel ? n.ownerId : n.id, Math.hypot(dx, dy));
+  }
+  for (const [id, parts] of doc.scene.paths) {
+    for (const part of parts) {
+      let prev: Pt | null = null;
+      for (const c of part.cmds) {
+        if (c.op === "Z") continue;
+        const q = (c as { p: Pt }).p;
+        if (prev && c.op !== "M") {
+          const vx = q.x - prev.x;
+          const vy = q.y - prev.y;
+          const L = vx * vx + vy * vy || 1;
+          const t = Math.max(0, Math.min(1, ((p.x - prev.x) * vx + (p.y - prev.y) * vy) / L));
+          consider(id, Math.hypot(p.x - (prev.x + t * vx), p.y - (prev.y + t * vy)));
+        }
+        prev = q;
+      }
+    }
+  }
+  return best?.id;
 }

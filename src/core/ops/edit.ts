@@ -765,11 +765,47 @@ export function setRelativePlacement(doc: ParsedDoc, id: Id, direction: string, 
   if (!n || n.type !== "node" || n.readonly) return { error: "This node's position is set by code." };
   if (!doc.diagram.names.has(target)) return { error: `No node named '${target}'.` };
   const targetId = doc.diagram.names.get(target)!;
+  if (targetId === id) return { error: "A node can't be placed relative to itself." };
   const tgt = doc.byId.get(targetId);
-  if (tgt && tgt.src.stmt.from > n.src.stmt.from) return { error: `'${target}' is defined after this node; TikZ needs it defined first.` };
   const entry = `${direction}=${distance.trim() ? `${distance.trim()} ` : ""}of ${target}`;
-  if (n.placement.kind === "relative" && n.placement.entry) return minimalEdit(doc.source, n.placement.entry.from, n.placement.entry.to, entry);
-  return replacePlacement(doc, n, entry, null);
+  const placed: OpResult = n.placement.kind === "relative" && n.placement.entry ? minimalEdit(doc.source, n.placement.entry.from, n.placement.entry.to, entry) : replacePlacement(doc, n, entry, null);
+  if (!tgt || tgt.src.stmt.from < n.src.stmt.from || !Array.isArray(placed)) return placed;
+  return reorderForReference(doc, n, tgt, placed);
+}
+
+/**
+ * `n` is about to reference `tgt`, which is written later. TikZ needs a node
+ * defined before use, so move one statement: lift `tgt` up to just before `n`
+ * (if everything `tgt` depends on is already defined there), or else move `n`
+ * down to just after `tgt` (if nothing in between uses `n`).
+ */
+function reorderForReference(doc: ParsedDoc, n: IRNode, tgt: Item, placed: TextEdit[]): OpResult {
+  const src = doc.source;
+  const nr = n.src.stmt;
+  const tr = tgt.src.stmt;
+  if (n.scope || tgt.scope) return { error: "Both nodes need to be outside scopes to reorder them." };
+  const stmtItems = (r: Range) => doc.diagram.items.filter((i) => i.src.stmt.from === r.from);
+  const defAt = (id: Id) => doc.byId.get(id)?.src.stmt.from ?? Infinity;
+  const tgtRefs = stmtItems(tr).flatMap(refsOf);
+  const canLift = tgtRefs.every((r) => defAt(r) < nr.from);
+  const users = doc.diagram.items.filter((i) => i.src.stmt.from > nr.from && i.src.stmt.from <= tr.from && refsOf(i).includes(n.id));
+  const canSink = !users.length;
+  if (!canLift && !canSink) return { error: "That would make the two nodes depend on each other." };
+  // Apply the placement change first (it lies inside n's statement), then move.
+  const s1 = applyEdits(src, placed);
+  const delta = s1.length - src.length;
+  const indent = indentAt(src, nr.from);
+  let out: string;
+  if (canLift) {
+    const r = { from: tr.from + delta, to: tr.to + delta };
+    const at = lineStart(s1, nr.from);
+    out = applyEdits(s1, [deleteStatement(s1, r), { from: at, to: at, insert: `${indent}${s1.slice(r.from, r.to)}\n` }]);
+  } else {
+    const r = { from: nr.from, to: nr.to + delta };
+    const at = lineEnd(s1, tr.to + delta);
+    out = applyEdits(s1, [deleteStatement(s1, r), { from: at, to: at, insert: `\n${indent}${s1.slice(r.from, r.to)}` }]);
+  }
+  return diffStrings(src, out);
 }
 
 /** Sets an absolute `at (x,y)` (text values, user units), replacing any relation. */

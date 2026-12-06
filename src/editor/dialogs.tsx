@@ -407,7 +407,11 @@ export function AiDialog({ open, onOpenChange }: P) {
         const r = await generateDiagram(provider, prompt, mode === "sketch" && image ? [image.img] : [], katexMeasurer, abort.current.signal);
         const s = useEditor.getState();
         s.load(r.source, { name: mode === "sketch" ? "Sketch → TikZ" : text.slice(0, 40) || "AI diagram", id: newId(), keepHistory: true });
-        if (mode === "sketch" && image) s.set({ underlay: { url: image.url, opacity: 0.35, visible: true } });
+        // The uploaded picture is only sent to the model; release it once the code is back.
+        if (image) {
+          URL.revokeObjectURL(image.url);
+          setImage(null);
+        }
         s.notify(r.warning ?? `Generated with ${provider.label}${r.attempts > 1 ? " (after one retry)" : ""}. Drag to fix anything.`, r.warning ? "error" : "info");
         close();
         requestAnimationFrame(() => fitView());
@@ -554,3 +558,4 @@ export function previewFix(source: string, from: number, to: number, code: strin
   return applyEdits(source, [{ from, to, insert: code }]);
 }
 export { buildDoc };
+

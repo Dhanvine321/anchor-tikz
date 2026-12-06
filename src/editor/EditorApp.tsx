@@ -8,6 +8,7 @@ import {
   Code2,
   Copy,
   Download,
+  Eraser,
   FileCode2,
   FilePlus2,
   FolderOpen,
@@ -23,6 +24,7 @@ import {
   Redo2,
   Settings,
   Sparkles,
+  Trash2,
   Spline,
   Square,
   Type,
@@ -40,11 +42,13 @@ import { download, fileBase, snippet, standalone, toPng, toSvg, withPreamble } f
 import { clearMeasureCache } from "./measure";
 import { Properties } from "./panels/Properties";
 import { Styles } from "./panels/Styles";
-import { listProjects, loadProject, newId, readPref, readShareHash, saveProject, shareUrl, writePref } from "./persist";
+import { clearProjects, listProjects, loadProject, newId, readPref, readShareHash, saveProject, shareUrl, writePref } from "./persist";
 import { useShortcuts } from "./shortcuts";
 import { useEditor, type Tool } from "./store";
 import { loadTemplate } from "./templates";
 import { fitView, zoomBy } from "./viewport";
+
+const EMPTY = "\\begin{tikzpicture}[node distance=1.5cm, >=Stealth]\n\\end{tikzpicture}\n";
 
 export const STARTER = String.raw`\tikzset{
   block/.style={draw, rounded corners=2pt, fill=blue!8, minimum width=2cm, minimum height=9mm},
@@ -324,7 +328,7 @@ function TopBar() {
         <MenuContent>
           <MenuItem
             onSelect={() => {
-              st().load("\\begin{tikzpicture}[node distance=1.5cm, >=Stealth]\n\\end{tikzpicture}\n", { name: "Untitled diagram", id: newId() });
+              st().load(EMPTY, { name: "Untitled diagram", id: newId() });
             }}
           >
             <FilePlus2 className="size-4" /> New diagram
@@ -334,6 +338,18 @@ function TopBar() {
           </MenuItem>
           <MenuItem onSelect={() => st().set({ dialog: "import" })}>
             <FileCode2 className="size-4" /> Import / paste TikZ…
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            onSelect={async () => {
+              const n = (await listProjects()).filter((p) => p.id !== st().projectId).length;
+              if (n === 0) return st().notify("No other saved diagrams in this browser");
+              if (!confirm(`Delete ${n} saved diagram${n === 1 ? "" : "s"} from this browser? The one open now is kept. This can't be undone.`)) return;
+              await clearProjects(st().projectId);
+              st().notify(`Cleared ${n} saved diagram${n === 1 ? "" : "s"}`);
+            }}
+          >
+            <Trash2 className="size-4" /> Clear saved diagrams…
           </MenuItem>
         </MenuContent>
       </Menu>
@@ -351,6 +367,18 @@ function TopBar() {
         <Sparkles className="size-4" />
         <span className="hidden lg:inline">AI</span>
       </Button>
+      <Tip label="Clear the canvas and code (undo with Ctrl Z)">
+        <Button
+          aria-label="Clear diagram"
+          onClick={() => {
+            if (!confirm("Clear everything in this diagram? You can undo with Ctrl+Z.")) return;
+            st().load(EMPTY, { name: st().projectName, id: st().projectId, keepHistory: true });
+          }}
+        >
+          <Eraser className="size-4" />
+          <span className="hidden lg:inline">Clear</span>
+        </Button>
+      </Tip>
       <div className="flex-1" />
       <Menu>
         <MenuTrigger asChild>

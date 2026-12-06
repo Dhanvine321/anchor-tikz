@@ -98,6 +98,119 @@ test.describe("canvas", () => {
     expect(await code(page)).toMatch(/\(m\.north\) -- \+\+\([\d.]+,0\)/);
   });
 
+  const CIRCUIT = String.raw`\begin{tikzpicture}
+\node[draw, minimum width=1.2cm, label=above:{$R_1$}] (R1) at (0,0) {};
+\node[draw, circle] (V) at (-3,-2) {$V$};
+\draw (V.north) |- (R1.west);
+\end{tikzpicture}
+`;
+
+  test("right-click: detach wires, move, reattach", async ({ page }) => {
+    await openWith(page, CIRCUIT);
+    const b = await nodeBox(page, "R1");
+    await page.mouse.click(b.cx, b.cy + 2, { button: "right" });
+    await page.getByRole("menuitem", { name: /^Detach/ }).hover();
+    await page.getByRole("menuitem", { name: /Wire R1.west – V/ }).click();
+    expect(await code(page)).not.toContain("(R1.west)");
+    const b2 = await nodeBox(page, "R1");
+    await drag(page, { x: b2.cx, y: b2.cy + 2 }, { x: b2.cx + 60, y: b2.cy - 40 });
+    const after = await code(page);
+    expect(after).toMatch(/\|- \([-\d.]+,[-\d.]+\);/);
+    const b3 = await nodeBox(page, "R1");
+    await page.mouse.click(b3.cx, b3.cy + 2, { button: "right" });
+    await page.getByRole("menuitem", { name: /Reattach wires/ }).click();
+    expect(await code(page)).toContain(String.raw`\draw (V.north) |- (R1.west);`);
+  });
+
+  test("free body: right-click the weight label, detach the arrow, drag it away", async ({ page }) => {
+    await page.goto("/editor?template=free-body");
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await page.waitForTimeout(500);
+    const g = page.locator("[data-id]").filter({ hasText: "mg" }).last();
+    const lb = (await g.boundingBox())!;
+    await page.mouse.click(lb.x + lb.width / 2, lb.y + lb.height / 2, { button: "right" });
+    await page.getByRole("menuitem", { name: /^Detach arrow/ }).hover();
+    await page.getByRole("menuitem", { name: /Start at m.center/ }).click();
+    expect(await code(page)).toContain(String.raw`\draw[force] (0,0) -- ++(0,-1.8)`);
+    // Grab the shaft (just above the label) and drag the whole arrow right.
+    const lb2 = (await g.boundingBox())!;
+    const shaft = { x: lb2.x + lb2.width / 2, y: lb2.y - 25 };
+    await drag(page, shaft, { x: shaft.x + 80, y: shaft.y });
+    expect(await code(page)).toMatch(/\\draw\[force\] \((?!0,0)[\d.]+,0\) -- \+\+\(0,-1\.8\)/);
+  });
+
+  test("right-click near (not exactly on) a thin line still opens its menu", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+\draw (-2,0) -- (2,0);
+\end{tikzpicture}
+`);
+    const line = (await page.locator('[data-id^="path"]').first().boundingBox())!;
+    await page.mouse.click(line.x + line.width / 2, line.y + line.height / 2 + 4, { button: "right" });
+    await expect(page.getByRole("menu", { name: "Object menu" })).toBeVisible();
+  });
+
+  test("rotation ring rotates a node in 15° steps; Properties field edits it", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+\node[draw, minimum width=2cm] (r) at (0,0) {R};
+\end{tikzpicture}
+`);
+    const b = await nodeBox(page, "r");
+    await page.mouse.click(b.cx, b.cy);
+    const h = (await page.locator('[data-handle="rotate"]').boundingBox())!;
+    const c = { x: b.cx, y: b.cy };
+    const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 };
+    // Drag the ring a quarter turn clockwise on screen (to the right of the centre).
+    const R = c.y - from.y; // the ring is straight above the centre
+    await drag(page, from, { x: c.x + R * Math.SQRT1_2, y: c.y - R * Math.SQRT1_2 }, { steps: 16 });
+    expect(await code(page)).toContain(String.raw`\node[draw, minimum width=2cm, rotate=-45] (r)`);
+    await openTab(page, "Properties");
+    const f = page.getByLabel("Rotate", { exact: true });
+    await f.fill("30");
+    await f.press("Enter");
+    expect(await code(page)).toContain("rotate=30]");
+    await f.fill("0");
+    await f.press("Enter");
+    expect(await code(page)).toContain(String.raw`\node[draw, minimum width=2cm] (r)`);
+  });
+
+  test("dragging a wire end onto an anchor links it", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+\node[draw] (a) at (0,0) {A};
+\draw (-3,-2) -- (-1,1);
+\end{tikzpicture}
+`);
+    const a = await nodeBox(page, "a");
+    // Select the line by clicking its middle, then drag its end handle onto a.west.
+    const h = page.locator('[data-handle="vertex"]');
+    await page.locator('[data-id^="path"]').first().click({ force: true });
+    const end = (await h.last().boundingBox())!;
+    await drag(page, { x: end.x + end.width / 2, y: end.y + end.height / 2 }, { x: a.x + 1, y: a.cy });
+    expect(await code(page)).toContain(String.raw`\draw (-3,-2) -- (a.west);`);
+  });
+
+  test("node labels drag to another side", async ({ page }) => {
+    await openWith(page, CIRCUIT);
+    const lab = (await page.locator("[data-node-label]").first().boundingBox())!;
+    const r = await nodeBox(page, "R1");
+    await drag(page, { x: lab.x + lab.width / 2, y: lab.y + lab.height / 2 }, { x: r.x + r.width + 30, y: r.cy + 10 });
+    expect(await code(page)).toContain("label=right:{$R_1$}");
+  });
+
+  test("text size from the right-click menu and the properties panel", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+\node (t) at (0,0) {Hello};
+\end{tikzpicture}
+`);
+    const t = await nodeBox(page, "t");
+    await page.mouse.click(t.cx, t.cy, { button: "right" });
+    await page.getByRole("menuitem", { name: /Larger text/ }).click();
+    expect(await code(page)).toContain(String.raw`\node[font=\large] (t)`);
+    await openTab(page, "Properties");
+    await page.getByLabel("Text size").selectOption({ label: "Huge" });
+    await page.getByLabel("Text style").selectOption({ label: "bold" });
+    expect(await code(page)).toContain(String.raw`\node[font=\Huge\bfseries] (t)`);
+  });
+
   test("edge tool connects two nodes", async ({ page }) => {
     await openStarter(page);
     await page.keyboard.press("e");

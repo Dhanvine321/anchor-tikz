@@ -61,6 +61,19 @@ export async function deleteProject(id: string): Promise<void> {
   }
 }
 
+/** Removes every saved diagram except `keepId` (the one open now). Returns how many were removed. */
+export async function clearProjects(keepId?: string): Promise<number> {
+  try {
+    const idx = (await get<ProjectMeta[]>(INDEX)) ?? [];
+    const gone = idx.filter((x) => x.id !== keepId);
+    await Promise.all(gone.map((x) => del(key(x.id))));
+    await set(INDEX, idx.filter((x) => x.id === keepId));
+    return gone.length;
+  } catch {
+    return 0;
+  }
+}
+
 /* ── share links ─────────────────────────────────────────────────────────── */
 
 export function shareUrl(name: string, source: string): string {

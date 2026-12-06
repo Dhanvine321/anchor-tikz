@@ -1,7 +1,7 @@
 "use client";
 
 import { LazyMotion, MotionConfig, domAnimation, m } from "motion/react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 /**
  * Scroll-reveal wrapper. LazyMotion + `m` keeps the motion bundle to the small DOM-animation
@@ -63,5 +63,31 @@ export function TypeLines({ lines, className }: { lines: ReactNode[]; className?
         </m.code>
       </MotionConfig>
     </LazyMotion>
+  );
+}
+
+/**
+ * A <ul> that marks each [data-fx-card] child with data-inview while it is on
+ * screen. On phones the CSS pauses the card illustrations' looping animations
+ * when they are off screen (landing.css).
+ */
+export function FxInView({ children, className }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) (e.target as HTMLElement).toggleAttribute("data-inview", e.isIntersecting);
+      },
+      { rootMargin: "40px 0px" },
+    );
+    el.querySelectorAll("[data-fx-card]").forEach((c) => io.observe(c));
+    return () => io.disconnect();
+  }, []);
+  return (
+    <ul ref={ref} className={className}>
+      {children}
+    </ul>
   );
 }
