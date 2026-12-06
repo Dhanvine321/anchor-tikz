@@ -1,6 +1,6 @@
 # Anchor: Product Spec
 
-> Status: **draft for approval** (Phase 0). Implementation starts after sign-off.
+> Status: implemented (v0.1).
 > Companion doc: [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## 1. What Anchor is
@@ -82,7 +82,7 @@ Anchor is a free, open-source (MIT) web app for making TikZ diagrams for LaTeX p
 - **One undo history** for both canvas and code edits.
 
 ### 4.3 What "understood" means
-The parser recognises the subset listed in ARCHITECTURE §4.4. Anything else becomes an **opaque block**: kept byte-for-byte, marked "raw" in the code pane, counted in the status bar, and (when exact preview is on) rendered from real TeX as an overlay. **User code is never dropped.** The parser never throws on malformed input. It reports diagnostics and keeps going.
+The parser recognises the subset listed in ARCHITECTURE §4.4. Anything else becomes an **opaque block**: kept byte-for-byte, marked "raw" in the code pane, counted in the status bar. **User code is never dropped.** The parser never throws on malformed input. It reports diagnostics and keeps going.
 
 ### 4.4 Code output
 - **Patch mode** (every edit): a canvas action becomes the smallest possible text edit. Formatting, comments and ordering stay intact. New objects are inserted in house style.
@@ -91,7 +91,6 @@ The parser recognises the subset listed in ARCHITECTURE §4.4. Anything else bec
 ### 4.5 Rendering
 The SVG renderer follows TikZ semantics for the supported subset: inner sep, minimum width/height, anchor geometry, `arrows.meta` tips, line widths (`thin`…`ultra thick`), and xcolor mixing (`blue!30`, `red!50!black`). Labels render with KaTeX (`trust: false`).
 
-**Exact preview** (optional toggle): compiles the real TikZ in-browser via a lazily loaded, self-hosted TeX→SVG WASM build (TikZJax or similar). See the risk note in §9.
 
 ### 4.6 Acceptance (Phases 2–3)
 - [ ] **Round-trip:** every file in `tests/corpus/` (≥ 40 examples) parses and regenerates byte-for-byte in patch mode with no edits.
@@ -110,7 +109,7 @@ The SVG renderer follows TikZ semantics for the supported subset: inner sep, min
 - A template is a `.tikz` file plus a `meta.json`. CONTRIBUTING.md explains how to add one.
 
 ## 6. Import / export / share (Phase 4)
-- **Export:** copy the snippet · copy with the preamble (`\usepackage{tikz}` + `\usetikzlibrary{…}`) · download a standalone `.tex` · SVG/PNG from Anchor's renderer · PDF/exact SVG via in-browser TeX when available.
+- **Export:** copy the snippet · copy with the preamble (`\usepackage{tikz}` + `\usetikzlibrary{…}`) · download a standalone `.tex` · SVG/PNG from Anchor's renderer.
 - **Import:** paste TikZ (for a full document, pick from its tikzpictures), open a `.tex`/`.tikz` file, or drag and drop onto the canvas.
 - **Share:** "Copy link" puts the source, lz-string compressed, in the URL hash. Nothing goes to a server.
 - **Autosave:** projects are stored in IndexedDB (idb-keyval), with a project list in the top bar.
@@ -119,12 +118,21 @@ The SVG renderer follows TikZ semantics for the supported subset: inner sep, min
 - The key (Anthropic or OpenAI) is stored only in IndexedDB and sent straight from the browser to the provider. The UI explains this clearly. With no key, AI buttons explain how to add one.
 - `src/ai/provider.ts` is a single interface, so a local/open model can plug in later.
 - **Features:** sketch/image → TikZ (with a toggleable semi-transparent underlay of the image), text → diagram, explain/fix for opaque blocks (the fix is a diff you accept or reject).
-- **Self-check loop:** the output must parse (and compile, if exact preview is loaded). On failure, retry once with the error, then show the best attempt with a warning. All output goes through "Make it clean".
+- **Self-check loop:** the output must parse. On failure, retry once with the error, then show the best attempt with a warning. All output goes through "Make it clean".
 - Prompts are versioned files in `src/ai/prompts/` and embed the §4.4 house style.
 
 ## 8. Quality, security, shipping (Phase 6)
 - **Accessibility:** a fully keyboard-operable canvas (Tab through objects, arrows to move, Enter to edit labels), ARIA labels, visible focus, AA contrast.
-- **Security:** no server-side TeX. KaTeX runs with `trust: false`, and labels never become raw HTML. Strict CSP (`wasm-unsafe-eval` only if exact preview needs it). Keys are never logged, never put in URLs, and never included in share links. `npm audit`, SECURITY.md, and a pre-launch security-review checklist.
-- **Performance:** the editor is code-split from `/`. KaTeX, CodeMirror language support and the TeX WASM are lazy-loaded.
+- **Security:** no server-side TeX. KaTeX runs with `trust: false`, and labels never become raw HTML. Strict CSP. Keys are never logged, never put in URLs, and never included in share links. `npm audit`, SECURITY.md, and a pre-launch security-review checklist.
+- **Performance:** the editor is code-split from `/`. KaTeX and CodeMirror load only with the editor.
 - **Analytics:** cookie-free (Vercel Analytics), opt-out friendly.
-- **Docs:** README (hero GIF, features, comparison, setup, architecture, roadmap), CONTRIBUTING, LICENSE, issue templates (stored in `.github/` for when the repo goes public).
+- **Docs:** README (hero GIF, features, comparison, setup, architecture, roadmap), CONTRIBUTING, LICENSE, issue templates.
+
+## 9. Design decisions
+
+1. **The source text is the stored truth; the IR is a derived, typed view of it.** Canvas and code never talk directly: both go through the IR and its edit operations. Persisting text rather than IR gives byte-for-byte round-trips, comment preservation and safe opaque blocks for free (ARCHITECTURE §3).
+2. **Style extraction happens only on "Make it clean".** Normal edits never restyle code the user didn't touch; inserted objects reuse existing styles.
+3. **Converted absolute diagrams use `on grid`.** Border-to-border distances depend on text widths only TeX knows exactly; centre-to-centre distances make "Make it clean" pixel-identical to the original. Diagrams drawn in Anchor use the usual border-to-border style.
+4. **No in-browser TeX.** The canvas renderer follows TikZ semantics and is checked against real LaTeX output (`tests/visual`), which keeps the app light and server-free.
+5. **Visual-regression text tolerance.** The canvas renders text with KaTeX fonts, not Type 1 Computer Modern, so the visual suite compares geometry strictly and masks text.
+6. **Test corpus.** 45 original real-world-style examples plus 10 messy absolute-coordinate files (`tests/corpus`).

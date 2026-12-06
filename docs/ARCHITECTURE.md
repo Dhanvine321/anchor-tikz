@@ -1,6 +1,6 @@
 # Anchor: Architecture
 
-> Status: **draft for approval** (Phase 0). This document is kept up to date as the code lands.
+> Status: current as of v0.1.
 > Product scope: [SPEC.md](./SPEC.md).
 
 ## 1. The big picture
@@ -43,7 +43,7 @@ There is exactly one loop: **text → (parse) → IR → (layout) → Scene → 
 
 ## 3. Key decision: text is the stored truth; the IR is the interface
 
-The brief says "the canvas and the code panel both read from and write to the IR; neither talks to the other directly." Anchor keeps that rule, with one refinement about where data is *stored*.
+The canvas and the code panel both read from and write to the IR; neither talks to the other directly. One refinement concerns where data is *stored*.
 
 - **What is persisted and kept in history:** the source string.
 - **What everything reads:** the IR (and the Scene derived from it).
@@ -271,7 +271,7 @@ interface EditorState {
 
 ## 11. AI (Phase 5)
 - `src/ai/provider.ts` defines `interface AIProvider { generate(req: { system, messages, images? }): AsyncIterable<string> }`, with Anthropic and OpenAI adapters that use the providers' browser-direct (CORS-enabled) endpoints and a key held in IndexedDB.
-- **Pipeline:** prompt (`src/ai/prompts/*.v1.md`) → model → extract the `tikzpicture` → **parse** (must succeed with no `Error` nodes) → (optionally compile in exact preview) → retry once with the diagnostics → `clean()` → open in the editor.
+- **Pipeline:** prompt (`src/ai/prompts/v1.ts`) → model → extract the `tikzpicture` → **parse** (must succeed with no `Error` nodes) → retry once with the diagnostics → `clean()` → open in the editor.
 
 ## 12. Performance budgets
 
@@ -284,7 +284,7 @@ interface EditorState {
 
 **Fallback, if parsing ever dominates:** reparse only the statements that intersect the edit (statements are independent at the CST level) and splice the results into the existing tree. This is not built up front, because it adds complexity before any profile shows a need.
 
-The landing page ships no editor code. The editor lazy-loads CodeMirror language support, KaTeX, and the TeX WASM for exact preview.
+The landing page ships no editor code. KaTeX and CodeMirror load only with the editor route.
 
 ## 13. Directory layout
 

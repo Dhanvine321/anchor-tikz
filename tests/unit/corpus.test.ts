@@ -89,8 +89,7 @@ describe("corpus", () => {
 /* ── (d) clean mode ─────────────────────────────────────────────────────── */
 
 /**
- * Known clean-mode failures, each a core bug reported by the content fork
- * (see the fork report). `it.fails` keeps them visible: the test starts
+ * Known clean-mode failures. `it.fails` keeps them visible: the test starts
  * failing (i.e. "passes unexpectedly") once the bug is fixed.
  */
 // All previously known clean-mode failures (bugs A–D) are fixed; keep the map for future regressions.

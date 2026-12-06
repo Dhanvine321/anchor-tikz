@@ -1,7 +1,7 @@
 /** Site-wide constants. GITHUB_URL is a placeholder until the repo is published. */
 export const SITE = {
   name: "Anchor",
-  githubUrl: "https://github.com/anchor-tikz/anchor",
+  githubUrl: "https://github.com/Dhanvine321/anchor-tikz",
   tagline: "Draw it. Get TikZ you'd actually write.",
 } as const;
 
