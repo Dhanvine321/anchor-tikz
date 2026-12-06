@@ -1,8 +1,8 @@
 /** Site-wide constants. GITHUB_URL is a placeholder until the repo is published. */
 export const SITE = {
   name: "Anchor",
-  githubUrl: "https://github.com/Dhanvine321/anchor-tikz",
-  tagline: "Draw it. Get TikZ you'd actually write.",
+  githubUrl: "https://github.com/Dhanvine321/tikz-ui",
+  tagline: "Everything is relative. Your TikZ should be too.",
 } as const;
 
 /** Template ids shared by the landing gallery and the editor (/editor?template=<id>). */

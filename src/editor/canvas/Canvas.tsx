@@ -10,8 +10,8 @@ import type { AnchorRef, Id, IRPath, PointExpr } from "@/core/ir";
 import { anchorPoint, cmdsToSvg } from "@/core/layout/geometry";
 import { applyTransform, lengthPt, OPPOSITE_ANCHOR, SIDE_ANCHOR } from "@/core/layout/layout";
 import type { Pt, SceneNode } from "@/core/layout/scene";
-import { addEdge, addNode, addPath, type PathPoint } from "@/core/ops/edit";
-import { makeRelative, moveCoord, moveNodes, reconnectEdge, suggestRelative, transformFor } from "@/core/ops/move";
+import { addEdge, addNode, addPath, setNodeSize, type PathPoint } from "@/core/ops/edit";
+import { makeRelative, moveCoord, moveLabel, moveNodes, reconnectEdge, suggestRelative, transformFor } from "@/core/ops/move";
 import type { ParsedDoc } from "@/core/document";
 import type { CoordSyntax } from "@/core/tikz/syntax";
 import { fmt } from "@/core/tikz/units";
@@ -27,7 +27,9 @@ type Drag =
   | { kind: "box"; start: Pt; cur: Pt; additive: boolean }
   | { kind: "create"; tool: EditorState["tool"]; start: Pt; cur: Pt; startRef: AnchorHit | null; endRef: AnchorHit | null }
   | { kind: "endpoint"; edgeId: Id; end: "from" | "to"; cur: Pt; target: AnchorHit | null; over: SceneNode | null }
-  | { kind: "vertex"; base: string; baseDoc: ParsedDoc; pathId: Id; co: CoordSyntax; pe: PointExpr; scope?: Id; tx: string };
+  | { kind: "vertex"; base: string; baseDoc: ParsedDoc; pathId: Id; co: CoordSyntax; pe: PointExpr; scope?: Id; relBase?: Pt; tx: string }
+  | { kind: "label"; base: string; baseDoc: ParsedDoc; id: Id; start: Pt; startCenter: Pt; tx: string; moved: boolean }
+  | { kind: "resize"; base: string; baseDoc: ParsedDoc; id: Id; center: Pt; circle: boolean; tx: string };
 
 interface Handle {
   at: Pt;
@@ -35,6 +37,8 @@ interface Handle {
   pe: PointExpr;
   scope?: Id;
   control: boolean;
+  /** For relative coordinates: the point the offset is measured from. */
+  base?: Pt;
 }
 
 function nodeName(doc: ParsedDoc, id: Id): string {
@@ -42,25 +46,57 @@ function nodeName(doc: ParsedDoc, id: Id): string {
   return it && it.type === "node" && it.name ? it.name : id.replace(/@.*/, "");
 }
 
-/** Draggable vertices of a free path (absolute xy/polar coordinates only). */
+/**
+ * Draggable vertices of a free path: absolute xy/polar coordinates, and
+ * relative `+(…)`/`++(…)` ones whose base point is known (e.g. a force
+ * vector `(m.north) -- ++(0,1.2)` gets a handle at its tip).
+ */
 function pathHandles(doc: ParsedDoc, p: IRPath): Handle[] {
   if (p.readonly) return [];
   const t = transformFor(doc, p.scope);
+  const o = applyTransform(t, { x: 0, y: 0 });
   const out: Handle[] = [];
-  const push = (pe: PointExpr | undefined, control = false) => {
-    if (!pe || !pe.src || pe.src.rel) return;
-    if (pe.kind === "xy") out.push({ at: applyTransform(t, { x: lengthPt(pe.x, t.xUnit), y: lengthPt(pe.y, t.yUnit) }), co: pe.src, pe, scope: p.scope, control });
-    else if (pe.kind === "polar") {
+  const local = (pe: PointExpr): Pt | null => {
+    if (pe.kind === "xy") return { x: lengthPt(pe.x, t.xUnit), y: lengthPt(pe.y, t.yUnit) };
+    if (pe.kind === "polar") {
       const r = lengthPt(pe.radius, t.xUnit);
-      out.push({ at: applyTransform(t, { x: Math.cos((pe.angle * Math.PI) / 180) * r, y: Math.sin((pe.angle * Math.PI) / 180) * r }), co: pe.src, pe, scope: p.scope, control });
+      return { x: Math.cos((pe.angle * Math.PI) / 180) * r, y: Math.sin((pe.angle * Math.PI) / 180) * r };
     }
+    return null;
+  };
+  // Current point while walking the path (null when unknown).
+  let cur: Pt | null = null;
+  const resolve = (pe: PointExpr): Pt | null => {
+    if (pe.kind === "rel") {
+      const d = local(pe.delta);
+      if (!cur || !d) return null;
+      const w = applyTransform(t, d);
+      return { x: cur.x + w.x - o.x, y: cur.y + w.y - o.y };
+    }
+    if (pe.kind === "node") {
+      const n = doc.scene.nodes.get(pe.ref.node);
+      return n ? anchorPoint(n, pe.ref.anchor ?? "center") : null;
+    }
+    const l = local(pe);
+    return l ? applyTransform(t, l) : null;
+  };
+  const push = (pe: PointExpr | undefined, control = false) => {
+    if (!pe) return;
+    const at = resolve(pe);
+    const base = cur;
+    if (pe.kind !== "rel" || pe.rel === "++") cur = control ? cur : at;
+    if (!at || !pe.src) return;
+    if (pe.kind === "xy" || pe.kind === "polar") out.push({ at, co: pe.src, pe, scope: p.scope, control });
+    else if (pe.kind === "rel" && !control && base && (pe.delta.kind === "xy" || pe.delta.kind === "polar")) out.push({ at, co: pe.src, pe, scope: p.scope, control, base });
   };
   for (const s of p.segments) {
     if (s.kind === "curve") {
-      push(s.c1, true);
-      push(s.c2, true);
+      // Relative control points follow special TikZ rules; only absolute ones get handles.
+      if (s.c1.kind !== "rel") push(s.c1, true);
+      if (s.c2.kind !== "rel") push(s.c2, true);
     }
     if ("to" in s) push(s.to as PointExpr);
+    else if (s.kind === "arc") cur = null;
   }
   return out;
 }
@@ -142,6 +178,11 @@ export function Canvas() {
   const names = useCallback((id: Id) => nodeName(useEditor.getState().doc, id), []);
 
   /* ── pointer handlers ─────────────────────────────────────────────── */
+  const startVertex = (path: IRPath, h: Handle) => {
+    const st = useEditor.getState();
+    setDragBoth({ kind: "vertex", base: st.source, baseDoc: st.doc, pathId: path.id, co: h.co, pe: h.pe, scope: h.scope, relBase: h.base, tx: `vertex${++txCounter.current}` });
+  };
+
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button === 2) return;
     svgRef.current?.setPointerCapture(e.pointerId);
@@ -163,15 +204,28 @@ export function Canvas() {
         setDragBoth({ kind: "endpoint", edgeId: handle.dataset.owner!, end: kind, cur: p, target: null, over: null });
         return;
       }
+      if (kind === "resize") {
+        const sn = st.doc.scene.nodes.get(handle.dataset.owner!);
+        if (sn) setDragBoth({ kind: "resize", base: st.source, baseDoc: st.doc, id: sn.id, center: sn.center, circle: sn.shape === "circle", tx: `resize${++txCounter.current}` });
+        return;
+      }
       if (kind === "vertex") {
         const path = st.doc.byId.get(handle.dataset.owner!) as IRPath;
         const h = pathHandles(st.doc, path)[Number(handle.dataset.index)];
-        if (h) setDragBoth({ kind: "vertex", base: st.source, baseDoc: st.doc, pathId: path.id, co: h.co, pe: h.pe, scope: h.scope, tx: `vertex${++txCounter.current}` });
+        if (h) startVertex(path, h);
         return;
       }
     }
 
     if (tool === "select") {
+      // A label on a path (e.g. a force vector's $ec F$) moves on its own:
+      // dragging rewrites its `above=3mm`-style placement, not the path.
+      const hitItem = hitId ? st.doc.byId.get(hitId) : undefined;
+      if (hitItem?.type === "node" && hitItem.placement.kind === "onPath" && !e.shiftKey && st.doc.scene.nodes.has(hitItem.id)) {
+        st.select([hitItem.id]);
+        setDragBoth({ kind: "label", base: st.source, baseDoc: st.doc, id: hitItem.id, start: p, startCenter: st.doc.scene.nodes.get(hitItem.id)!.center, tx: `label${++txCounter.current}`, moved: false });
+        return;
+      }
       if (hitId) {
         const item = st.doc.byId.get(hitId);
         const already = st.selection.includes(hitId);
@@ -257,10 +311,44 @@ export function Canvas() {
         setDragBoth({ ...d, cur: near.snap?.at ?? p, target: near.snap, over: near.overNode });
         break;
       }
+      case "resize": {
+        // Symmetric about the centre, so the node's placement is untouched.
+        const step = snapping ? 0.1 * CM : 0.01 * CM;
+        const q = (v: number) => fmt(Math.max(step, Math.round((2 * Math.abs(v)) / step) * step) / CM) + "cm";
+        const dx = p.x - d.center.x;
+        const dy = p.y - d.center.y;
+        const edits = d.circle ? setNodeSize(d.baseDoc, d.id, { size: q(Math.max(Math.abs(dx), Math.abs(dy))) }) : setNodeSize(d.baseDoc, d.id, { w: q(dx), h: q(dy) });
+        st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
+        break;
+      }
+      case "label": {
+        const delta = { x: p.x - d.start.x, y: p.y - d.start.y };
+        if (!d.moved && Math.hypot(delta.x, delta.y) * st.view.zoom < 3) return;
+        const edits = moveLabel(d.baseDoc, d.id, { x: d.startCenter.x + delta.x, y: d.startCenter.y + delta.y }, { snap: snapping });
+        st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
+        dragRef.current = { ...d, moved: true };
+        break;
+      }
       case "vertex": {
         let q = p;
-        if (snapping) q = { x: Math.round(p.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(p.y / (0.25 * CM)) * 0.25 * CM };
-        const edits = moveCoord(d.baseDoc, d.co, d.pe, d.scope, q);
+        if (d.relBase) {
+          // Relative tip: snap the offset (not the absolute point), so vectors
+          // from an off-grid anchor can still be exactly horizontal/vertical.
+          // Shift locks the direction to multiples of 45°.
+          let v = { x: p.x - d.relBase.x, y: p.y - d.relBase.y };
+          if (e.shiftKey) {
+            const a = Math.round(Math.atan2(v.y, v.x) / (Math.PI / 4)) * (Math.PI / 4);
+            const len = Math.hypot(v.x, v.y);
+            v = { x: Math.cos(a) * len, y: Math.sin(a) * len };
+            if (snapping) {
+              const step = 0.25 * CM * (Math.abs(Math.cos(a)) > 0.1 && Math.abs(Math.sin(a)) > 0.1 ? Math.SQRT2 : 1);
+              const l2 = Math.max(step, Math.round(len / step) * step);
+              v = { x: Math.round(Math.cos(a) * l2 * 1e6) / 1e6, y: Math.round(Math.sin(a) * l2 * 1e6) / 1e6 };
+            }
+          } else if (snapping) v = { x: Math.round(v.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(v.y / (0.25 * CM)) * 0.25 * CM };
+          q = { x: d.relBase.x + v.x, y: d.relBase.y + v.y };
+        } else if (snapping) q = { x: Math.round(p.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(p.y / (0.25 * CM)) * 0.25 * CM };
+        const edits = moveCoord(d.baseDoc, d.co, d.pe, d.scope, q, d.relBase);
         st.dispatchFrom(d.base, edits, { origin: "canvas", tx: d.tx });
         break;
       }
@@ -326,8 +414,12 @@ export function Canvas() {
       const snapped = st.snap ? { x: Math.round(center.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(center.y / (0.25 * CM)) * 0.25 * CM } : center;
       const extra: string[] = [];
       if (big && d.tool === "rect") extra.push(`minimum width=${fmt(Math.abs(d.cur.x - d.start.x) / CM)}cm`, `minimum height=${fmt(Math.abs(d.cur.y - d.start.y) / CM)}cm`);
-      if (big && d.tool === "circle") extra.push(`minimum size=${fmt(Math.max(Math.abs(d.cur.x - d.start.x), Math.abs(d.cur.y - d.start.y)) / CM)}cm`);
-      const r = addNode(doc, { center: snapped, text: d.tool === "node" ? "Text" : "", shape: d.tool === "node" ? "text" : d.tool === "rect" ? "rectangle" : "circle", extra });
+      const bw = Math.abs(d.cur.x - d.start.x);
+      const bh = Math.abs(d.cur.y - d.start.y);
+      const oval = big && d.tool === "circle" && Math.max(bw, bh) > 1.2 * Math.min(bw, bh);
+      if (oval) extra.push(`minimum width=${fmt(bw / CM)}cm`, `minimum height=${fmt(bh / CM)}cm`);
+      else if (big && d.tool === "circle") extra.push(`minimum size=${fmt(Math.max(bw, bh) / CM)}cm`);
+      const r = addNode(doc, { center: snapped, text: d.tool === "node" ? "Text" : "", shape: d.tool === "node" ? "text" : d.tool === "rect" ? "rectangle" : oval ? "ellipse" : "circle", extra });
       const tx = `create${++txCounter.current}`;
       st.dispatch(r.edits, { origin: "canvas", tx, select: [r.name] });
       // Semantic by default: if it lines up with an existing node, place it relative to that node.
@@ -453,8 +545,10 @@ export function Canvas() {
           )}
 
           {/* selection */}
-          {selectedNodes.map((n) => (
-            <g key={`sel-${n.id}`} pointerEvents="none">
+          {selectedNodes.map((n) => {
+            const resizable = selectedNodes.length === 1 && !n.readonly && n.shape !== "coordinate" && !n.isLabel;
+            return (
+            <g key={`sel-${n.id}`}>
               <rect
                 x={n.center.x - n.hw - n.outerSep - px(3)}
                 y={-n.center.y - n.hh - n.outerSep - px(3)}
@@ -464,12 +558,27 @@ export function Canvas() {
                 stroke="var(--accent)"
                 strokeWidth={px(1.25)}
                 strokeDasharray={n.readonly ? `${px(3)} ${px(3)}` : undefined}
+                pointerEvents="none"
               />
               {[...[-1, 1].flatMap((sx) => [-1, 1].map((sy) => [sx, sy]))].map(([sx, sy], i) => (
-                <rect key={i} x={n.center.x + sx * (n.hw + n.outerSep + px(3)) - px(2.5)} y={-n.center.y + sy * (n.hh + n.outerSep + px(3)) - px(2.5)} width={px(5)} height={px(5)} fill="#fff" stroke="var(--accent)" strokeWidth={px(1)} />
+                <rect
+                  key={i}
+                  data-handle={resizable ? "resize" : undefined}
+                  data-owner={n.id}
+                  x={n.center.x + sx * (n.hw + n.outerSep + px(3)) - px(resizable ? 4 : 2.5)}
+                  y={-n.center.y + sy * (n.hh + n.outerSep + px(3)) - px(resizable ? 4 : 2.5)}
+                  width={px(resizable ? 8 : 5)}
+                  height={px(resizable ? 8 : 5)}
+                  fill="#fff"
+                  stroke="var(--accent)"
+                  strokeWidth={px(1)}
+                  pointerEvents={resizable ? undefined : "none"}
+                  style={resizable ? { cursor: sx === sy ? "nwse-resize" : "nesw-resize" } : undefined}
+                />
               ))}
             </g>
-          ))}
+            );
+          })}
           {selectedEdges.map((e) => {
             const paths = doc.scene.paths.get(e!.id) ?? [];
             return paths.map((p) => {
@@ -553,7 +662,8 @@ export function Canvas() {
               y={-Math.max(drag.start.y, drag.cur.y)}
               width={Math.abs(drag.cur.x - drag.start.x)}
               height={Math.abs(drag.cur.y - drag.start.y)}
-              rx={drag.tool === "circle" ? 999 : 0}
+              rx={drag.tool === "circle" ? Math.abs(drag.cur.x - drag.start.x) / 2 : 0}
+              ry={drag.tool === "circle" ? Math.abs(drag.cur.y - drag.start.y) / 2 : 0}
               fill="none"
               stroke="#14213d"
               strokeWidth={px(1)}

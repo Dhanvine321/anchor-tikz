@@ -9,7 +9,8 @@
 import { minimalEdit, type ParsedDoc, type TextEdit } from "../document";
 import type { AnchorRef, Direction, Id, IRNode, PointExpr } from "../ir";
 import { anchorPoint } from "../layout/geometry";
-import { DIR_VECTOR, invert, OPPOSITE_ANCHOR, SIDE_ANCHOR, type Transform } from "../layout/layout";
+import { applyTransform, DIR_VECTOR, invert, OPPOSITE_ANCHOR, SIDE_ANCHOR, type Transform } from "../layout/layout";
+import { DIR_WORDS } from "../layout/style";
 import type { Pt, SceneNode } from "../layout/scene";
 import type { CoordSyntax } from "../tikz/syntax";
 import { fmt, fromPt, PT_PER, type Unit } from "../tikz/units";
@@ -190,10 +191,18 @@ export function moveNodes(doc: ParsedDoc, moves: { id: Id; center: Pt }[], opts:
   return edits;
 }
 
-/** Moves a path vertex (absolute xy/polar coordinates only). */
-export function moveCoord(doc: ParsedDoc, co: CoordSyntax, p: PointExpr, scope: Id | undefined, P: Pt): TextEdit[] {
-  if (co.rel) return [];
-  return movePointExpr(doc, p, P, transformFor(doc, scope));
+/**
+ * Moves a path vertex to P. Absolute xy/polar coordinates are rewritten
+ * directly; a relative `+(…)`/`++(…)` coordinate keeps its form and gets a
+ * new offset from `base` (the point it is relative to).
+ */
+export function moveCoord(doc: ParsedDoc, co: CoordSyntax, p: PointExpr, scope: Id | undefined, P: Pt, base?: Pt): TextEdit[] {
+  const t = transformFor(doc, scope);
+  if (!co.rel) return movePointExpr(doc, p, P, t);
+  if (p.kind !== "rel" || !base || (p.delta.kind !== "xy" && p.delta.kind !== "polar")) return [];
+  // invert(t, Q) must give the local offset L⁻¹(P − base).
+  const o = applyTransform(t, { x: 0, y: 0 });
+  return movePointExpr(doc, { ...p.delta, src: co }, { x: P.x - base.x + o.x, y: P.y - base.y + o.y }, t);
 }
 
 /* ── names and relative placement ─────────────────────────────────────────── */
@@ -291,3 +300,42 @@ export function reconnectEdge(doc: ParsedDoc, edgeId: Id, end: "from" | "to", re
 }
 
 export { reEscape };
+
+/* ── labels on paths ──────────────────────────────────────────────────────── */
+
+const LABEL_DIRS = ["right", "above right", "above", "above left", "left", "below left", "below", "below right"] as const;
+
+/**
+ * Moves a node that sits on a path (e.g. the label of a force vector) so its
+ * centre lands near P, by rewriting its placement key: `node[above=3mm]`.
+ * The path itself is untouched. Returns [] for nodes positioned in ways we
+ * don't rewrite (explicit `anchor=`, `xshift`/`yshift`).
+ */
+export function moveLabel(doc: ParsedDoc, id: Id, P: Pt, opts: { snap: boolean }): TextEdit[] {
+  const n = doc.byId.get(id);
+  const sn = doc.scene.nodes.get(id);
+  if (n?.type !== "node" || n.placement.kind !== "onPath" || !sn) return [];
+  if (n.options.some((o) => o.key === "anchor" || o.key === "xshift" || o.key === "yshift" || o.key === "shift")) return [];
+  const st = sn.style;
+  const curAnchor = st.placeDir ? OPPOSITE_ANCHOR[st.placeDir as Direction] : "center";
+  const cur = anchorOffset(sn, curAnchor);
+  // The point on the path the node is attached to.
+  const ref = { x: sn.center.x + cur.x - st.shiftX, y: sn.center.y + cur.y - st.shiftY };
+  const v = { x: P.x - ref.x, y: P.y - ref.y };
+  const dirKeys = [...DIR_WORDS];
+  // Dropped on the point itself: centre the node there.
+  if (Math.hypot(v.x, v.y) < 0.12 * CM) return setOptionEdits(doc.source, n.src.optionLists.find((l) => l.entries.some((e) => DIR_WORDS.has(e.key))), createOptionsPos(doc, n), dirKeys[0], null, { removeKeys: dirKeys });
+  const ang = (Math.atan2(v.y, v.x) * 180) / Math.PI;
+  const dir = LABEL_DIRS[((Math.round(ang / 45) % 8) + 8) % 8];
+  // Gap between the point and the node's facing anchor if its centre were at P.
+  const off = anchorOffset(sn, OPPOSITE_ANCHOR[dir as Direction]);
+  const g = { x: P.x + off.x - ref.x, y: P.y + off.y - ref.y };
+  const gx = dir.includes("left") ? -g.x : g.x;
+  const gy = dir.includes("below") ? -g.y : g.y;
+  const raw = dir === "left" || dir === "right" ? gx : dir === "above" || dir === "below" ? gy : (gx + gy) / 2;
+  const mm = raw / PT_PER.mm;
+  const val = opts.snap ? Math.round(mm) : Math.round(mm * 10) / 10;
+  const value = val <= 0 ? true : `${fmt(val)}mm`;
+  const list = n.src.optionLists.find((l) => l.entries.some((e) => DIR_WORDS.has(e.key))) ?? n.src.optionLists[0];
+  return setOptionEdits(doc.source, list, createOptionsPos(doc, n), dir, value, { removeKeys: dirKeys });
+}

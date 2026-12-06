@@ -63,7 +63,7 @@ const TOOLS: { id: Tool; icon: React.ComponentType<{ className?: string }>; labe
   { id: "select", icon: MousePointer2, label: "Select", key: "V" },
   { id: "node", icon: Type, label: "Node / text", key: "N" },
   { id: "rect", icon: Square, label: "Rectangle node", key: "R" },
-  { id: "circle", icon: Circle, label: "Circle node", key: "C" },
+  { id: "circle", icon: Circle, label: "Circle / ellipse", key: "C" },
   { id: "edge", icon: MoveUpRight, label: "Edge (drag node → node)", key: "E" },
   { id: "line", icon: PenLine, label: "Path / line", key: "L" },
   { id: "bezier", icon: Spline, label: "Bézier curve", key: "B" },

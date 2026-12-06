@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   description:
     "Draw LaTeX diagrams on a canvas and get clean, semantic TikZ: named nodes, relative positioning, real anchors and shared styles. Free and open source.",
   openGraph: {
-    title: "Anchor: Draw it. Get TikZ you'd actually write.",
+    title: "Anchor: Everything is relative. Your TikZ should be too.",
     description:
       "A visual editor for LaTeX diagrams that outputs clean, semantic TikZ. Free and open source.",
     type: "website",

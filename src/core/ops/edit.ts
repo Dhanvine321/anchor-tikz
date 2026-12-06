@@ -3,7 +3,8 @@
  * source, or `{ error }` when the edit would produce invalid TikZ (e.g. moving
  * a statement before the node it references): we refuse rather than guess.
  */
-import { minimalEdit, type ParsedDoc, type TextEdit } from "../document";
+import { applyEdits, diffStrings, minimalEdit, type ParsedDoc, type TextEdit } from "../document";
+import { parseAndLower } from "../tikz/lower";
 import type { AnchorRef, Id, IREdge, IRNode, IRStyle, Item, PointExpr } from "../ir";
 import { anchorPoint } from "../layout/geometry";
 import { invert } from "../layout/layout";
@@ -264,6 +265,29 @@ export function setOption(doc: ParsedDoc, id: Id, key: string, value: string | t
     return setOptionEdits(src, list, pathOptionsCreatePos(doc, it.src.stmt), key, value, { removeKeys });
   }
   return [];
+}
+
+/**
+ * Sets a node's size. `size` writes `minimum size` (circles); `w`/`h` write
+ * `minimum width`/`minimum height` and replace a local `minimum size`, keeping
+ * its value for the side not given. Empty string removes a key.
+ */
+export function setNodeSize(doc: ParsedDoc, id: Id, s: { w?: string; h?: string; size?: string }): TextEdit[] {
+  const it = doc.byId.get(id);
+  if (!it || it.type !== "node" || it.readonly) return [];
+  if (s.size !== undefined) return setOption(doc, id, "minimum size", s.size || null, ["minimum width", "minimum height"]);
+  const val = (k: string) => it.options.find((o) => o.key === k)?.value?.trim();
+  const sz = val("minimum size");
+  const w = s.w ?? val("minimum width") ?? sz ?? "";
+  const h = s.h ?? val("minimum height") ?? sz ?? "";
+  // Two option changes on one list: apply the first, re-lower, then the second.
+  const first = setOption(doc, id, "minimum width", w || null, ["minimum size"]);
+  const mid = applyEdits(doc.source, first);
+  const { tree, diagram } = parseAndLower(mid, doc.pictureIndex);
+  const doc2: ParsedDoc = { ...doc, source: mid, tree, diagram, byId: new Map(diagram.items.map((i) => [i.id, i])) };
+  if (!doc2.byId.has(id)) return first;
+  const out = applyEdits(mid, setOption(doc2, id, "minimum height", h || null, ["minimum size"]));
+  return diffStrings(doc.source, out);
 }
 
 export const SHAPE_KEYS = ["rectangle", "circle", "ellipse", "diamond", "coordinate"];

@@ -224,7 +224,7 @@ function lenPt(v: string | undefined, unitless: "pt" | "cm" = "pt"): number | nu
   return toPt(l);
 }
 
-const DIR_WORDS = new Set(["above", "below", "left", "right", "above left", "above right", "below left", "below right"]);
+export const DIR_WORDS = new Set(["above", "below", "left", "right", "above left", "above right", "below left", "below right"]);
 
 /**
  * Applies options (already style-expanded) onto a style.

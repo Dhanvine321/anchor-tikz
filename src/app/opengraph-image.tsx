@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Anchor: Draw it. Get TikZ you'd actually write.";
+export const alt = "Anchor: Everything is relative. Your TikZ should be too.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -64,7 +64,7 @@ export default function OpengraphImage() {
 
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 76, lineHeight: 1.02, letterSpacing: -2, maxWidth: 980 }}>
-            Draw it. Get TikZ you&apos;d actually write.
+            Everything is relative. Your TikZ should be too.
           </div>
         </div>
 

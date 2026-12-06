@@ -105,6 +105,12 @@ export function setOptionEdits(
   }
   // Remove the other entries that conflict (e.g. other shape keys).
   const toRemove = entries.filter((e) => removeKeys.has(e.key) && !(existing && newEntry && e === existing));
+  if (toRemove.length && !existing && newEntry) {
+    // Swapping one key for another (`above` → `right=3mm`): replace in place.
+    edits.push(...minimalEdit(src, toRemove[0].from, toRemove[0].to, newEntry));
+    for (const e of toRemove.slice(1)) edits.push(removeEntry(src, opts, e));
+    return edits;
+  }
   if (toRemove.length) {
     const kept = entries.filter((e) => !toRemove.includes(e));
     if (kept.length === 0 && !(newEntry && !existing)) {

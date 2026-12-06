@@ -41,6 +41,63 @@ test.describe("canvas", () => {
     expect(Number(m![1]) * 100 % 10).not.toBe(0);
   });
 
+  test("circle tool: a wide drag creates an ellipse", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+\end{tikzpicture}
+`);
+    const svg = (await page.getByRole("application", { name: "Diagram canvas" }).boundingBox())!;
+    await page.keyboard.press("c");
+    const x = svg.x + svg.width / 2;
+    const y = svg.y + svg.height / 2;
+    await drag(page, { x: x - 90, y: y - 30 }, { x: x + 90, y: y + 30 });
+    await page.keyboard.press("Escape");
+    expect(await code(page)).toMatch(/\\node\[draw, ellipse, minimum width=[\d.]+cm, minimum height=[\d.]+cm\]/);
+  });
+
+  test("corner handle resizes width and height independently", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+\node[draw, ellipse, minimum size=1cm] (e) at (0,0) {};
+\end{tikzpicture}
+`);
+    const b = await nodeBox(page, "e");
+    await page.mouse.click(b.cx, b.cy);
+    const h = (await page.locator('[data-handle="resize"]').nth(3).boundingBox())!;
+    await drag(page, { x: h.x + h.width / 2, y: h.y + h.height / 2 }, { x: h.x + 120, y: h.y + h.height / 2 });
+    const m = /minimum width=([\d.]+)cm, minimum height=([\d.]+)cm/.exec(await code(page));
+    expect(m, await code(page)).not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThan(Number(m![2]) + 0.5);
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => code(page)).toContain("minimum size=1cm");
+  });
+
+  const VECTOR = String.raw`\begin{tikzpicture}
+\node[draw] (m) at (0,0) {$m$};
+\draw[->] (m.north) -- ++(0,1.2) node[above] {$\vec{N}$};
+\end{tikzpicture}
+`;
+
+  test("dragging a vector's label moves only the label", async ({ page }) => {
+    await openWith(page, VECTOR);
+    const label = (await page.locator("[data-id]").filter({ hasText: "N" }).last().boundingBox())!;
+    const from = { x: label.x + label.width / 2, y: label.y + label.height / 2 };
+    await drag(page, from, { x: from.x + 40, y: from.y + label.height / 2 + 4 });
+    const src = await code(page);
+    expect(src).toContain(String.raw`(m.north) -- ++(0,1.2) node[`);
+    expect(src).toMatch(/node\[(right|above right)(=[\d.]+mm)?\] \{\$\\vec\{N\}\$\}/);
+  });
+
+  test("vector tip snaps its offset, so it can be exactly horizontal", async ({ page }) => {
+    await openWith(page, VECTOR);
+    const m = await nodeBox(page, "m");
+    const label = (await page.locator("[data-id]").filter({ hasText: "N" }).last().boundingBox())!;
+    // Click the shaft to select the arrow, then drag its tip handle.
+    await page.mouse.click(m.cx, (m.y + label.y + label.height) / 2);
+    const h = (await page.locator('[data-handle="vertex"]').last().boundingBox())!;
+    const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 };
+    await drag(page, from, { x: from.x + 90, y: m.y + 3 });
+    expect(await code(page)).toMatch(/\(m\.north\) -- \+\+\([\d.]+,0\)/);
+  });
+
   test("edge tool connects two nodes", async ({ page }) => {
     await openStarter(page);
     await page.keyboard.press("e");

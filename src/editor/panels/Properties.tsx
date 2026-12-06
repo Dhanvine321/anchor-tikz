@@ -20,6 +20,7 @@ import {
   repeatAsArray,
   setAbsolutePlacement,
   setExclusiveKey,
+  setNodeSize,
   setNodeText,
   setOption,
   setRelativePlacement,
@@ -159,8 +160,10 @@ function NodeProps({ n }: { n: IRNode }) {
   const ay = pl.kind === "at" && pl.point?.kind === "xy" ? `${fmt(pl.point.y.value)}${pl.point.y.unit}` : sn ? fmt(sn.center.y / CM) : "0";
   const xIn = useCommit(ax, (v) => run(setAbsolutePlacement(st().doc, n.id, v, ay)));
   const yIn = useCommit(ay, (v) => run(setAbsolutePlacement(st().doc, n.id, ax, v)));
-  const minW = useCommit(optValue(n, "minimum width") ?? "", (v) => run(setOption(st().doc, n.id, "minimum width", v || null)));
-  const minH = useCommit(optValue(n, "minimum height") ?? "", (v) => run(setOption(st().doc, n.id, "minimum height", v || null)));
+  const minSize = optValue(n, "minimum size");
+  const minW = useCommit(optValue(n, "minimum width") ?? minSize ?? "", (v) => run(setNodeSize(st().doc, n.id, { w: v })));
+  const minH = useCommit(optValue(n, "minimum height") ?? minSize ?? "", (v) => run(setNodeSize(st().doc, n.id, { h: v })));
+  const minD = useCommit(minSize ?? optValue(n, "minimum width") ?? "", (v) => run(setNodeSize(st().doc, n.id, { size: v })));
   const fill = useCommit(optValue(n, "fill") ?? "", (v) => run(setOption(st().doc, n.id, "fill", v || null)));
   const styles = doc.diagram.styles.filter((s) => !s.name.startsWith("every "));
 
@@ -245,14 +248,20 @@ function NodeProps({ n }: { n: IRNode }) {
           <Field label="Corners">
             <Select ariaLabel="Corners" value={keys.includes("rounded corners") ? "rounded" : "sharp"} options={["sharp", "rounded"]} onChange={(v) => run(setOption(st().doc, n.id, "rounded corners", v === "rounded" ? true : null))} />
           </Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Min W">
-              <Input {...minW} placeholder="—" aria-label="Minimum width" />
+          {shape === "circle" ? (
+            <Field label="Diameter" hint="minimum size; switch shape to ellipse for separate width and height">
+              <Input {...minD} placeholder="—" aria-label="Minimum size" />
             </Field>
-            <Field label="Min H">
-              <Input {...minH} placeholder="—" aria-label="Minimum height" />
-            </Field>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Width">
+                <Input {...minW} placeholder="—" aria-label="Minimum width" />
+              </Field>
+              <Field label="Height">
+                <Input {...minH} placeholder="—" aria-label="Minimum height" />
+              </Field>
+            </div>
+          )}
           <Field label="Font">
             <Select
               ariaLabel="Font size"

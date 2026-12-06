@@ -27,7 +27,7 @@ export function Hero() {
           id="hero-title"
           className="max-w-4xl font-serif text-[2.9rem] leading-[0.98] tracking-[-0.015em] text-ink sm:text-7xl lg:text-[5.6rem]"
         >
-          Draw it. Get TikZ you&rsquo;d <em className="italic">actually</em> write.
+          Everything is <em className="italic">relative</em>. Your TikZ should be too.
         </h1>
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
