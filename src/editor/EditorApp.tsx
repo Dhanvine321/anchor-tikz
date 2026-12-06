@@ -70,13 +70,24 @@ const TOOLS: { id: Tool; icon: React.ComponentType<{ className?: string }>; labe
   { id: "pan", icon: Hand, label: "Pan", key: "H / Space" },
 ];
 
+const initialLoad: { started: boolean; done: Promise<void> } = { started: false, done: Promise.resolve() };
+
 export default function EditorApp() {
   useShortcuts();
   const [ready, setReady] = useState(false);
 
   // Initial load: share link → template → last project → starter.
+  // Guarded so it runs once per page load: React StrictMode (dev) mounts effects
+  // twice, and the first run strips the #d= hash, so a second run would
+  // overwrite the shared diagram with the last project / starter.
   useEffect(() => {
-    let cancelled = false;
+    if (initialLoad.started) {
+      void initialLoad.done.then(() => setReady(true));
+      return;
+    }
+    initialLoad.started = true;
+    let resolveDone!: () => void;
+    initialLoad.done = new Promise<void>((r) => (resolveDone = r));
     (async () => {
       const s = useEditor.getState();
       const shared = readShareHash(location.hash);
@@ -92,16 +103,19 @@ export default function EditorApp() {
       } else {
         const last = (await listProjects())[0];
         const p = last ? await loadProject(last.id) : null;
-        if (cancelled) return;
         if (p) s.load(p.source, { name: p.name, id: p.id });
         else s.load(STARTER, { name: "Untitled diagram", id: newId() });
       }
+      // This load happens before the autosave effect below subscribes, so save
+      // explicitly; otherwise a shared/template diagram is lost on reload until edited.
+      if (shared || tpl) {
+        const st = useEditor.getState();
+        void saveProject({ id: st.projectId, name: st.projectName, source: st.source });
+      }
       setReady(true);
+      resolveDone();
       requestAnimationFrame(() => fitView());
     })();
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   // Re-measure labels once fonts (KaTeX) finish loading.
@@ -150,19 +164,10 @@ export default function EditorApp() {
 }
 
 function Workspace({ ready }: { ready: boolean }) {
-  const [width, setWidth] = useState(440);
-  const [tab, setTab] = useState("code");
+  // The editor never renders on the server, so prefs can be read during the first render.
+  const [width, setWidth] = useState(() => readPref("panelWidth", 440));
+  const [tab, setTab] = useState(() => readPref("panelTab", "code"));
   const drag = useRef<{ x: number; w: number } | null>(null);
-  useEffect(() => {
-    setWidth(readPref("panelWidth", 440));
-    setTab(readPref("panelTab", "code"));
-  }, []);
-  // Selecting something on the canvas surfaces its properties if code isn't open.
-  const selection = useEditor((s) => s.selection);
-  useEffect(() => {
-    if (selection.length && tab === "styles") setTab("properties");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selection]);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
       <main className="relative min-h-[45vh] min-w-0 flex-1 md:min-h-0" aria-label="Canvas">
@@ -386,10 +391,6 @@ function TopBar() {
           >
             <ImageIcon className="size-4" /> Download PNG
           </MenuItem>
-          <MenuSeparator />
-          <MenuItem disabled onSelect={() => {}}>
-            PDF via in-browser TeX (planned)
-          </MenuItem>
         </MenuContent>
       </Menu>
       <Tip label="Copy a share link (the diagram lives in the URL; nothing is uploaded)">
@@ -447,14 +448,17 @@ function StatusBar() {
 
 function Toast() {
   const toast = useEditor((s) => s.toast);
-  const [visible, setVisible] = useState(false);
+  // Keyed by sequence number: each new toast mounts fresh and starts visible.
+  return toast ? <ToastItem key={toast.seq} toast={toast} /> : null;
+}
+
+function ToastItem({ toast }: { toast: NonNullable<ReturnType<typeof useEditor.getState>["toast"]> }) {
+  const [visible, setVisible] = useState(true);
   useEffect(() => {
-    if (!toast) return;
-    setVisible(true);
     const t = setTimeout(() => setVisible(false), toast.kind === "error" ? 5000 : 2800);
     return () => clearTimeout(t);
   }, [toast]);
-  if (!toast || !visible) return null;
+  if (!visible) return null;
   return (
     <div role="status" aria-live="polite" className={cn("fixed bottom-10 left-1/2 z-50 -translate-x-1/2 rounded-lg border px-3 py-2 text-[13px] shadow-lg", toast.kind === "error" ? "border-accent bg-paper text-accent-ink" : "border-rule bg-ink text-paper")}>
       {toast.msg}
@@ -467,13 +471,14 @@ function Dialogs() {
   const close = (o: boolean) => !o && useEditor.getState().set({ dialog: null });
   return (
     <>
+      {/* Keyed on open state so each dialog starts from fresh state every time it opens. */}
       <TemplatesDialog open={dialog === "templates"} onOpenChange={close} />
       <ShortcutsDialog open={dialog === "shortcuts"} onOpenChange={close} />
-      <ImportDialog open={dialog === "import"} onOpenChange={close} />
+      <ImportDialog key={`import-${dialog === "import"}`} open={dialog === "import"} onOpenChange={close} />
       <ProjectsDialog open={dialog === "projects"} onOpenChange={close} />
-      <SettingsDialog open={dialog === "settings"} onOpenChange={close} />
-      <AiDialog open={dialog === "ai"} onOpenChange={close} />
-      <MlpDialog open={dialog === "mlp"} onOpenChange={close} />
+      <SettingsDialog key={`settings-${dialog === "settings"}`} open={dialog === "settings"} onOpenChange={close} />
+      <AiDialog key={`ai-${dialog === "ai"}`} open={dialog === "ai"} onOpenChange={close} />
+      <MlpDialog key={`mlp-${dialog === "mlp"}`} open={dialog === "mlp"} onOpenChange={close} />
     </>
   );
 }

@@ -3,7 +3,7 @@
  * Properties panel: edits the selected object's options. Every control maps to
  * one core op, so changes are minimal text patches (and undoable).
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDownToLine, ArrowUpToLine, CircleDashed, Group, Rows3, StretchHorizontal, StretchVertical, Trash2 } from "lucide-react";
 import type { Id, IREdge, IRNode, IRPath, Item } from "@/core/ir";
 import { DIRECTIONS } from "@/core/ir";
@@ -36,7 +36,12 @@ const SWATCHES = ["none", "white", "blue!15", "red!15", "green!15", "yellow!30",
 
 function useCommit<T extends string>(value: T, commit: (v: string) => void) {
   const [v, setV] = useState<string>(value);
-  useEffect(() => setV(value), [value]);
+  const [prev, setPrev] = useState<string>(value);
+  if (value !== prev) {
+    // The document changed underneath the input (undo, canvas edit): show the new value.
+    setPrev(value);
+    setV(value);
+  }
   return {
     value: v,
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setV(e.target.value),

@@ -451,7 +451,7 @@ class Layouter {
     if (!a || !b) return;
     const isEdgeOp = e.via === "edge";
     const st = this.pathStyle(e.inherited, e.options, e.command, e.connOptions, isEdgeOp);
-    const cmds = edgeGeometry(a, b, e.from.anchor, e.to.anchor, e.route, this);
+    const cmds = edgeGeometry(a, b, e.from.anchor, e.to.anchor, e.route);
     if (e.tips) {
       if (!e.tips.start) st.startTip = undefined;
       if (!e.tips.end) st.endTip = undefined;
@@ -568,7 +568,7 @@ class Layouter {
           let sub: PathCmd[];
           const fromNode = prevNode;
           const toNode = nodeOf(seg.to);
-          if (fromNode && toNode) sub = edgeGeometry(fromNode.node, toNode.node, fromNode.anchor, toNode.anchor, route, this);
+          if (fromNode && toNode) sub = edgeGeometry(fromNode.node, toNode.node, fromNode.anchor, toNode.anchor, route);
           else sub = curveBetween(startPt, tgt, route);
           if (seg.isEdge) {
             edgeOps.push({ cmds: sub, options: seg.options });
@@ -672,7 +672,7 @@ export function routeFromOptions(opts: { key: string; value?: string }[]): Route
 }
 
 /** Geometry for a node-to-node connection (sticky edges). */
-export function edgeGeometry(a: SceneNode, b: SceneNode, aAnchor: string | undefined, bAnchor: string | undefined, route: Route, _l?: unknown): PathCmd[] {
+export function edgeGeometry(a: SceneNode, b: SceneNode, aAnchor: string | undefined, bAnchor: string | undefined, route: Route): PathCmd[] {
   const ca = aAnchor ? anchorPoint(a, aAnchor) : a.center;
   const cb = bAnchor ? anchorPoint(b, bAnchor) : b.center;
   switch (route.kind) {

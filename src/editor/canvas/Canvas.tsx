@@ -5,7 +5,7 @@
  * store.dispatch. Drags recompute edits from the drag-start source each frame
  * (no accumulated rounding) and form a single undo step.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnchorRef, Id, IRPath, PointExpr } from "@/core/ir";
 import { anchorPoint, cmdsToSvg } from "@/core/layout/geometry";
 import { applyTransform, lengthPt, OPPOSITE_ANCHOR, SIDE_ANCHOR } from "@/core/layout/layout";
@@ -71,7 +71,6 @@ export function Canvas() {
   const selection = useEditor((s) => s.selection);
   const view = useEditor((s) => s.view);
   const tool = useEditor((s) => s.tool);
-  const snapOn = useEditor((s) => s.snap);
   const hint = useEditor((s) => s.hint);
   const underlay = useEditor((s) => s.underlay);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -268,7 +267,7 @@ export function Canvas() {
     }
   };
 
-  const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerUp = () => {
     const d = dragRef.current;
     setDragBoth(null);
     setGuides([]);
@@ -312,11 +311,11 @@ export function Canvas() {
     }
     if (d.kind === "create") {
       setAnchors({ shown: [], snap: null });
-      createFrom(d, e.shiftKey);
+      createFrom(d);
     }
   };
 
-  const createFrom = (d: Extract<Drag, { kind: "create" }>, _shift: boolean) => {
+  const createFrom = (d: Extract<Drag, { kind: "create" }>) => {
     const st = useEditor.getState();
     const doc = st.doc;
     const dist = Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y);
@@ -361,7 +360,10 @@ export function Canvas() {
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    const target = (e.target as Element).closest("[data-id]") as SVGElement | null;
+    // Pointer capture (set on pointerdown) retargets events to the <svg>, so
+    // hit-test the actual point instead of trusting e.target.
+    const hit = document.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element);
+    const target = hit.closest("[data-id]") as SVGElement | null;
     const st = useEditor.getState();
     if (target?.dataset.id) {
       const it = st.doc.byId.get(target.dataset.id);
@@ -378,7 +380,6 @@ export function Canvas() {
   };
 
   /* ── derived drawing ─────────────────────────────────────────────── */
-  const sel = useMemo(() => new Set(selection), [selection]);
   const selectedNodes = selection.map((id) => doc.scene.nodes.get(id)).filter((n): n is SceneNode => !!n);
   const selectedEdges = selection.map((id) => doc.byId.get(id)).filter((i) => i?.type === "edge");
   const selectedPaths = selection.map((id) => doc.byId.get(id)).filter((i): i is IRPath => i?.type === "path");
@@ -632,24 +633,25 @@ function HintChip({ hint }: { hint: NonNullable<EditorState["hint"]> }) {
 
 function LabelEditor() {
   const editing = useEditor((s) => s.editingLabel);
+  // Keyed by node id: switching to another node starts from that node's text.
+  return editing ? <LabelInput key={editing} editing={editing} /> : null;
+}
+
+function LabelInput({ editing }: { editing: Id }) {
   const doc = useEditor((s) => s.doc);
   const view = useEditor((s) => s.view);
   const ref = useRef<HTMLInputElement>(null);
-  const it = editing ? doc.byId.get(editing) : undefined;
-  const sn = editing ? doc.scene.nodes.get(editing) : undefined;
+  const it = doc.byId.get(editing);
+  const sn = doc.scene.nodes.get(editing);
   const initial = it?.type === "node" ? it.text : "";
   const [value, setValue] = useState(initial);
   useEffect(() => {
-    setValue(initial);
-    if (editing) {
-      requestAnimationFrame(() => {
-        ref.current?.focus();
-        ref.current?.select();
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editing]);
-  if (!editing || !sn || it?.type !== "node") return null;
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.select();
+    });
+  }, []);
+  if (!sn || it?.type !== "node") return null;
   const commit = async () => {
     const st = useEditor.getState();
     const { setNodeText } = await import("@/core/ops/edit");

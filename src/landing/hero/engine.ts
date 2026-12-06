@@ -1,15 +1,21 @@
 /**
- * Hero mini-engine: a deliberately tiny model of Anchor's real pipeline, used only on the
- * landing page. The real engine (src/core) parses arbitrary TikZ. This one knows a fixed
- * three-node diagram, but it implements the same `positioning` semantics, so what the hero
- * shows is honest:
+ * Hero engine: the landing-page demo's adapter onto Anchor's REAL engine.
  *
- *   right=d of a              →  b.west       = a.east       + (d, 0)
- *   above right=v and h of a  →  b.south west = a.north east + (h, v)
- *
- * Distances are measured border-to-border (positioning without `on grid`), in cm, with
- * y pointing up as in TikZ.
+ * The demo keeps a tiny model (three nodes and their relations) so the UI can
+ * stay simple, but the work is done by src/core, the same code as the editor:
+ *  - layout():   model → TikZ → core parser + layout (positioning semantics)
+ *  - inferRel(): core solveRelative(), the inverse used by editor drags
+ *  - borderPoint(): core node-border clipping for sticky edges
+ *  - changedRange(): core minimalEdit(), the same minimal-diff the editor uses
+ * Labels are KaTeX-rendered on the server, so their sizes are supplied through
+ * the same TextMeasurer interface the editor's DOM measurer implements.
  */
+import { buildDoc, minimalEdit } from "@/core/document";
+import { borderToward } from "@/core/layout/geometry";
+import type { SceneNode, TextMeasurer } from "@/core/layout/scene";
+import { solveRelative } from "@/core/ops/move";
+
+const CM = 28.45274;
 
 export type Sign = -1 | 0 | 1;
 
@@ -89,18 +95,46 @@ export function place(of: Box, node: { w: number; h: number }, rel: Rel): Box {
   };
 }
 
-/** Resolve every node to an absolute box. Nodes may only refer to earlier nodes, as in TeX. */
+/** Label sizes for the demo's measurer: text width so the node is exactly `w` cm wide. */
+function heroMeasurer(model: HeroModel): TextMeasurer {
+  const widths = new Map(model.nodes.map((n) => [n.tex, n.w]));
+  return {
+    measure(text, style) {
+      const w = widths.get(text) ?? 1.2;
+      const inner = 0.3333 * style.fontSize;
+      return { width: Math.max(0, w * CM - 2 * inner - 0.4), height: 0.683 * style.fontSize, depth: 0.2 * style.fontSize };
+    },
+  };
+}
+
+/** Resolve every node to an absolute box by running the real parser + layout on the generated TikZ. */
 export function layout(model: HeroModel): Record<string, Box> {
+  const doc = buildDoc(generate(model).code, heroMeasurer(model));
   const boxes: Record<string, Box> = {};
   for (const n of model.nodes) {
-    if (!n.rel) {
-      boxes[n.id] = { x: 0, y: 0, w: n.w, h: n.h };
-      continue;
-    }
-    const of = boxes[n.rel.of];
-    boxes[n.id] = of ? place(of, n, n.rel) : { x: 0, y: 0, w: n.w, h: n.h };
+    const sn = doc.scene.nodes.get(n.id);
+    if (!sn) continue;
+    boxes[n.id] = { x: sn.center.x / CM, y: sn.center.y / CM, w: (2 * (sn.hw + sn.outerSep)) / CM, h: (2 * (sn.hh + sn.outerSep)) / CM };
   }
   return boxes;
+}
+
+function asSceneNode(id: string, b: Box): SceneNode {
+  return {
+    kind: "node",
+    id,
+    ownerId: id,
+    center: { x: b.x * CM, y: b.y * CM },
+    shape: "rectangle",
+    hw: (b.w / 2) * CM,
+    hh: (b.h / 2) * CM,
+    outerSep: 0,
+    rotate: 0,
+    style: undefined as never,
+    text: "",
+    textBox: { width: 0, height: 0, depth: 0 },
+    isLabel: false,
+  };
 }
 
 /**
@@ -113,20 +147,19 @@ export function layout(model: HeroModel): Record<string, Box> {
  * This is the same magnetic behaviour the real editor's alignment snapping uses.
  */
 export function inferRel(of: Box, node: { w: number; h: number }, p: Vec, ofId: string): Rel {
-  const dx = p.x - of.x;
-  const dy = p.y - of.y;
-  const halfW = (of.w + node.w) / 2;
-  const halfH = (of.h + node.h) / 2;
-  let sx: Sign = Math.abs(dx) < halfW / 2 ? 0 : (Math.sign(dx) as Sign);
-  let sy: Sign = Math.abs(dy) < halfH / 2 ? 0 : (Math.sign(dy) as Sign);
-  if (sx === 0 && sy === 0) {
-    // Exactly on top of the reference: pick the dominant axis so we never emit "=of" with no direction.
-    if (Math.abs(dx) / halfW >= Math.abs(dy) / halfH) sx = dx >= 0 ? 1 : -1;
-    else sy = dy >= 0 ? 1 : -1;
-  }
-  const h = sx === 0 ? 0 : Math.max(0, round1(Math.abs(dx) - halfW));
-  const v = sy === 0 ? 0 : Math.max(0, round1(Math.abs(dy) - halfH));
-  return { of: ofId, sx, sy, h, v };
+  const target = asSceneNode(ofId, of);
+  const me = asSceneNode("me", { x: p.x, y: p.y, w: node.w, h: node.h });
+  const sol = solveRelative(me, me.center, target, false, undefined, { snap: true });
+  const [vx, vy] = sol.direction.includes(" ")
+    ? [sol.direction.endsWith("right") ? 1 : -1, sol.direction.startsWith("above") ? 1 : -1]
+    : sol.direction === "right"
+      ? [1, 0]
+      : sol.direction === "left"
+        ? [-1, 0]
+        : [0, sol.direction === "above" ? 1 : -1];
+  const d = sol.distances.map((x) => Math.max(0, round1(x / CM)));
+  const [v, h] = d.length === 2 ? d : vx !== 0 ? [0, d[0]] : [d[0], 0];
+  return { of: ofId, sx: vx as Sign, sy: vy as Sign, h, v };
 }
 
 /** Keyboard nudging works directly on the relation, so every step is one visible 0.1cm change. */
@@ -195,13 +228,8 @@ export function anchorPoint(b: Box, sx: number, sy: number): Vec {
 
 /** Where the straight line between two centres leaves a rectangle: TikZ's rule for `(a) -- (b)`. */
 export function borderPoint(b: Box, toward: Vec): Vec {
-  const dx = toward.x - b.x;
-  const dy = toward.y - b.y;
-  if (dx === 0 && dy === 0) return { x: b.x, y: b.y };
-  const tx = dx === 0 ? Infinity : b.w / 2 / Math.abs(dx);
-  const ty = dy === 0 ? Infinity : b.h / 2 / Math.abs(dy);
-  const t = Math.min(tx, ty);
-  return { x: b.x + dx * t, y: b.y + dy * t };
+  const q = borderToward(asSceneNode("b", b), { x: toward.x * CM, y: toward.y * CM });
+  return { x: q.x / CM, y: q.y / CM };
 }
 
 /* ── Code generation ─────────────────────────────────────────────────── */
@@ -247,15 +275,6 @@ export function generate(model: HeroModel): CodeOut {
  * for free from its TextEdits.
  */
 export function changedRange(prev: string, next: string): [number, number] | null {
-  if (prev === next) return null;
-  let s = 0;
-  while (s < prev.length && s < next.length && prev[s] === next[s]) s++;
-  let e = 0;
-  while (
-    e < prev.length - s &&
-    e < next.length - s &&
-    prev[prev.length - 1 - e] === next[next.length - 1 - e]
-  )
-    e++;
-  return [s, next.length - e];
+  const [e] = minimalEdit(prev, 0, prev.length, next);
+  return e ? [e.from, e.from + e.insert.length] : null;
 }

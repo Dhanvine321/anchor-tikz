@@ -30,7 +30,8 @@ describe("hero engine", () => {
     const rel = inferRel(boxes.a, boxes.b, { x: boxes.b.x + 0.6, y: 1.3 }, "a");
     expect(relToTikz(rel)).toBe("above right=0.4cm and 2.1cm of a");
     const again = place(boxes.a, boxes.b, rel);
-    expect(again.y).toBeCloseTo(1.3);
+    // Real TikZ includes each node's outer sep (0.2pt) in border-to-border distances.
+    expect(again.y).toBeCloseTo(1.3, 1);
   });
 
   it("a drag changes only the characters of that relationship", () => {

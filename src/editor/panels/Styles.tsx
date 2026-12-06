@@ -1,6 +1,6 @@
 "use client";
 /** Styles panel: the picture's \tikzset styles. Editing one updates every user. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Plus, Sparkles } from "lucide-react";
 import type { IRStyle } from "@/core/ir";
 import { addStyle, extractStyle, setOption, setStyleText } from "@/core/ops/edit";
@@ -64,7 +64,11 @@ export function Styles() {
 function StyleRow({ s, uses, canApply }: { s: IRStyle; uses: number; canApply: boolean }) {
   const text = s.options.map((o) => (o.value === undefined ? o.key : `${o.key}=${o.value}`)).join(", ");
   const [v, setV] = useState(text);
-  useEffect(() => setV(text), [text]);
+  const [prev, setPrev] = useState(text);
+  if (text !== prev) {
+    setPrev(text);
+    setV(text);
+  }
   const st = useEditor.getState;
   const editable = !!s.src.inner && !s.hasArgs;
   return (

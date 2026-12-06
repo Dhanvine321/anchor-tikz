@@ -99,16 +99,6 @@ export function MlpDialog({ open, onOpenChange }: P) {
   const [bias, setBias] = useState(init.bias);
   const [labels, setLabels] = useState(init.labels);
   const [color, setColor] = useState(init.color);
-  useEffect(() => {
-    if (!open) return;
-    setLayers(init.layers.join("-"));
-    setSpacing(String(init.spacing));
-    setGap(String(init.nodeGap));
-    setBias(init.bias);
-    setLabels(init.labels);
-    setColor(init.color);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, existing]);
   const params = normalizeMlp({ layers: layers.split(/[-,\s]+/).map(Number).filter((n) => n > 0), spacing: Number(spacing), nodeGap: Number(gap), bias, labels, color });
   const apply = () => {
     const s = useEditor.getState();
@@ -304,10 +294,7 @@ export function SettingsDialog({ open, onOpenChange }: P) {
   const [s, setS] = useState<AiSettings>({ provider: "anthropic" });
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    if (open) {
-      setSaved(false);
-      void loadAiSettings().then(setS);
-    }
+    if (open) void loadAiSettings().then(setS);
   }, [open]);
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Settings" description="AI features are optional and use your own API key.">
@@ -393,11 +380,7 @@ export function AiDialog({ open, onOpenChange }: P) {
   const opaque = doc.diagram.items.filter((i) => i.type === "opaque");
   const firstError = doc.diagram.diagnostics.find((d) => d.severity === "error");
   useEffect(() => {
-    if (open) {
-      setOut(null);
-      setFix(null);
-      void loadAiSettings().then(setSettings);
-    }
+    if (open) void loadAiSettings().then(setSettings);
   }, [open]);
   const ready = settings && hasKey(settings);
 

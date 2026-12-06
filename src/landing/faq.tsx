@@ -10,11 +10,15 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
   },
   {
     q: "Does it need LaTeX installed?",
-    a: "No. Anchor renders TikZ itself, in your browser. An optional exact preview compiles real TeX in the browser too, so you never install anything.",
+    a: "No. Anchor draws TikZ itself, in your browser, following TikZ's own rules for positioning, anchors and arrow tips. We check the canvas against real LaTeX output on 36 test diagrams.",
   },
   {
     q: "Can it edit my existing TikZ?",
     a: "Yes. Paste it in and the canvas follows. Edits are applied as minimal text patches, so your formatting and comments stay. Anything Anchor doesn't understand yet is kept verbatim and marked as raw code. It is never silently dropped.",
+  },
+  {
+    q: "Can I drag everything on the canvas?",
+    a: "Nodes, edges and paths, yes. Objects created by a \\foreach loop are drawn on the canvas but edited in the code pane: one line of the loop makes many copies, so dragging a single copy has no single place to write the change. The same goes for nodes placed by a calc expression. Templates use loops where they make the code shorter, and you can always rewrite a loop as plain nodes if you'd rather drag them.",
   },
   {
     q: "Where does my data go?",

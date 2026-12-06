@@ -286,6 +286,8 @@ class Parser {
 
   /* ── statements ───────────────────────────────────────────────────────── */
 
+  // The context argument documents the caller (picture, scope, loop body); parsing is identical.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   parseStatements(from: number, to: number, _ctx: "picture" | "scope" | "foreach"): { statements: Statement[] } {
     const statements: Statement[] = [];
     let pos = from;
