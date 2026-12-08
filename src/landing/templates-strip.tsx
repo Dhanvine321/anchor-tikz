@@ -195,23 +195,25 @@ function Commutative() {
 }
 
 function FreeBody() {
-  // Incline at angle θ ≈ 27°.
+  // Matches the template: a block on a rough floor (30px = 1cm), forces from its anchors.
+  const hatch = [-72, -60, -48, -36, -24, -12, 12, 24, 36, 48, 60, 72];
   return (
     <svg viewBox="0 0 240 150" className="size-full">
-      <path d="M20 132 H220 L20 30 Z" fill="var(--paper-2)" stroke={ink} strokeWidth={1.1} />
-      <path d="M190 132 A 30 30 0 0 0 194 120" fill="none" stroke={ink} strokeWidth={0.9} />
-      <text x={178} y={126} fontSize={11} fontStyle="italic" style={serif} fill={ink}>θ</text>
-      {/* Block centre sits half its height above the slope, along the outward normal. */}
-      <g transform="translate(107 62) rotate(27)">
-        <rect x={-18} y={-11} width={36} height={22} fill="var(--paper)" stroke={ink} strokeWidth={1.2} rx={1} />
-      </g>
-      <Line x1={107} y1={62} x2={107} y2={118} />
-      <Line x1={107} y1={62} x2={130} y2={17} />
-      <Line x1={107} y1={62} x2={68} y2={42} />
-      <circle cx={107} cy={62} r={2.4} fill="var(--accent)" />
-      <text x={112} y={116} fontSize={11} fontStyle="italic" style={serif} fill={ink}>mg</text>
-      <text x={135} y={22} fontSize={11} fontStyle="italic" style={serif} fill={ink}>N</text>
-      <text x={56} y={42} fontSize={11} fontStyle="italic" style={serif} fill={ink}>f</text>
+      <path d="M45 88 H195" stroke={ink} strokeWidth={1.3} />
+      {hatch.map((dx) => (
+        <path key={dx} d={`M${120 + dx} 88 l-6 7.5`} stroke={ink} strokeWidth={0.8} />
+      ))}
+      <rect x={90} y={52} width={60} height={36} fill="var(--paper)" stroke={ink} strokeWidth={1.2} />
+      <text x={116} y={74} fontSize={11} fontStyle="italic" style={serif} fill={ink}>m</text>
+      <Line x1={120} y1={70} x2={120} y2={130} />
+      <Line x1={120} y1={52} x2={120} y2={16} />
+      <Line x1={150} y1={70} x2={198} y2={70} />
+      <Line x1={90} y1={88} x2={54} y2={88} />
+      <circle cx={120} cy={70} r={2.4} fill="var(--accent)" />
+      <text x={125} y={132} fontSize={11} fontStyle="italic" style={serif} fill={ink}>mg</text>
+      <text x={125} y={22} fontSize={11} fontStyle="italic" style={serif} fill={ink}>N</text>
+      <text x={202} y={74} fontSize={11} fontStyle="italic" style={serif} fill={ink}>F</text>
+      <text x={40} y={84} fontSize={11} fontStyle="italic" style={serif} fill={ink}>f</text>
     </svg>
   );
 }
@@ -221,8 +223,8 @@ const THUMBS: Record<string, { svg: ReactNode; caption: string }> = {
   cnn: { svg: <Cnn />, caption: "conv → pool stack with tensor shapes" },
   transformer: { svg: <Transformer />, caption: "attention, add & norm, residuals" },
   flowchart: { svg: <Flowchart />, caption: "decisions, loops, rounded terminals" },
-  "commutative-square": { svg: <Commutative />, caption: "plain TikZ or tikz-cd" },
-  "free-body": { svg: <FreeBody />, caption: "forces on an incline" },
+  "commutative-square": { svg: <Commutative />, caption: "objects and arrows in plain TikZ" },
+  "free-body": { svg: <FreeBody />, caption: "forces on a block" },
 };
 
 export function TemplatesStrip() {
@@ -238,7 +240,7 @@ export function TemplatesStrip() {
               Start from a figure that&rsquo;s <em className="italic">already</em> clean.
             </>
           }
-          lede="Every template is plain, commented TikZ you can read, plus a form for the parameters (layer sizes, spacing, colours) that stays editable."
+          lede="Every template is plain, commented TikZ you can read and drag. The MLP also has a form for its layer sizes and spacing that you can reopen later."
         />
       </div>
       <div className="strip-fade">

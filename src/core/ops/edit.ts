@@ -490,8 +490,12 @@ export function align(doc: ParsedDoc, ids: Id[], mode: AlignMode): OpResult {
     const refName = nameOf(ref);
     let entry: string;
     let anchor: string | null = null;
-    const gapH = (a: typeof sn, b: typeof sn) => Math.abs(a.center.x - b.center.x) - (a.hw + a.outerSep) - (b.hw + b.outerSep);
-    const gapV = (a: typeof sn, b: typeof sn) => Math.abs(a.center.y - b.center.y) - (a.hh + a.outerSep) - (b.hh + b.outerSep);
+    // Under `on grid`, `right=d of a` measures centre to centre; otherwise border to border.
+    // (The side modes name explicit anchors, which `on grid` leaves alone, so they keep the border gap.)
+    const onGrid = (n.placement.kind === "relative" && n.placement.onGrid) || sn.style.onGrid;
+    const centred = onGrid && (mode === "middle" || mode === "center");
+    const gapH = (a: typeof sn, b: typeof sn) => Math.abs(a.center.x - b.center.x) - (centred ? 0 : a.hw + a.outerSep + b.hw + b.outerSep);
+    const gapV = (a: typeof sn, b: typeof sn) => Math.abs(a.center.y - b.center.y) - (centred ? 0 : a.hh + a.outerSep + b.hh + b.outerSep);
     const fmtcm = (pt: number) => `${fmt(Math.max(pt, 0) / CM)}cm`;
     if (horizontalAxis) {
       const dir = sn.center.x >= sr.center.x ? "right" : "left";

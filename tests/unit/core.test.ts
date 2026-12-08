@@ -107,6 +107,13 @@ describe("patch mode", () => {
     const out = apply(src, align(doc(src), ["a", "b"], "middle"));
     expect(out).toMatch(/\\node\[draw, right=[\d.]+cm of a\] \(b\) \{B\};/);
   });
+  it("alignment under on grid keeps centre-to-centre spacing", () => {
+    const src = "\\begin{tikzpicture}[on grid]\n  \\node[draw, minimum width=2cm] (a) at (0,0) {A};\n  \\node[draw, minimum width=2cm] (b) at (3.5,0.2) {B};\n\\end{tikzpicture}";
+    const out = apply(src, align(doc(src), ["a", "b"], "middle"));
+    expect(out).toContain("right=3.5cm of a");
+    const b = doc(out).scene.nodes.get("b")!;
+    expect(b.center.x / 28.4528).toBeCloseTo(3.5, 1);
+  });
 });
 
 describe("clean mode", () => {

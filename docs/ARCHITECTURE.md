@@ -105,7 +105,8 @@ The parser never throws. It returns `{ root, diagnostics }`.
 | Path ops `--`, `|-`, `-|`, `.. controls ..`, `to[…]`, `edge[…]`, `circle`, `ellipse`, `rectangle`, `arc`, `grid`, `cycle` | full |
 | `bend left/right`, `out/in`, `looseness` | full |
 | `scope` with `shift`, `xshift`, `yshift`, `scale` | full; `rotate`/`cm` are read-only |
-| calc `($(a)!0.5!(b)$)`, `($(a)+(1,0)$)` | read-only (rendered, not draggable) |
+| calc offset `($(a)+(1,0)$)` | editable: dragging rewrites the offset |
+| calc `($(a)!0.5!(b)$)` and other sums | read-only (rendered, not draggable) |
 | `\foreach` with literal lists | read-only: expanded for rendering, edited as code |
 | `fit`, `on background layer` | read-only |
 | Anything else (`\pic`, `decorate`, `pgfplots`, macros…) | `OpaqueBlock` |

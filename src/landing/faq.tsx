@@ -10,7 +10,7 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
   },
   {
     q: "Does it need LaTeX installed?",
-    a: "No. Anchor draws TikZ itself, in your browser, following TikZ's own rules for positioning, anchors and arrow tips. We check the canvas against real LaTeX output on 36 test diagrams.",
+    a: "No. Anchor draws TikZ itself, in your browser, following TikZ's own rules for positioning, anchors and arrow tips. We check the canvas against real LaTeX output on 36 test diagrams, part of 370 automated tests.",
   },
   {
     q: "Can it edit my existing TikZ?",
@@ -18,7 +18,7 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
   },
   {
     q: "Can I drag everything on the canvas?",
-    a: "Nodes, edges and paths, yes. Objects created by a \\foreach loop are drawn on the canvas but edited in the code pane: one line of the loop makes many copies, so dragging a single copy has no single place to write the change. The same goes for nodes placed by a calc expression. Templates use loops where they make the code shorter, and you can always rewrite a loop as plain nodes if you'd rather drag them.",
+    a: "Nodes, edges and paths, yes. Objects created by a \\foreach loop are drawn on the canvas but edited in the code pane: one line of the loop makes many copies, so dragging a single copy has no single place to write the change. Nodes placed with calc, like ($(a)+(2,0)$), drag normally: Anchor rewrites the offset. Templates use loops where they make the code shorter, and you can always rewrite a loop as plain nodes if you'd rather drag them.",
   },
   {
     q: "Where does my data go?",

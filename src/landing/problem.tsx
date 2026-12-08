@@ -65,13 +65,15 @@ const ANCHOR_VERSION = `\\tikzset{
   \\node[io, right=of lin2] (yhat) {$\\hat{y}$};
   \\node[io, below=of yhat] (loss) {$\\mathcal{L}$};
   \\node[io, left=of loss] (y) {$y$};
-  \\draw[->] (x) -- (lin1) -- (relu) -- (lin2) -- (yhat) -- (loss);
-  \\draw[->] (y) -- (loss);
+  \\draw[->] (x) edge (lin1) (lin1) edge (relu)
+    (relu) edge (lin2) (lin2) edge (yhat)
+    (yhat) edge (loss) (y) edge (loss);
 \\end{tikzpicture}`;
 
 export function Problem() {
   const other = absoluteVersion();
-  const magicOther = (other.match(/-?\d+\.\d+/g) ?? []).length;
+  // Every number in the file, units included (so rounded corners=2pt counts too).
+  const magicOther = (other.match(/\d+(?:\.\d+)?/g) ?? []).length;
   const linesOther = other.split("\n").length;
   const linesAnchor = ANCHOR_VERSION.split("\n").length;
 
@@ -110,7 +112,7 @@ export function Problem() {
               <div className="flex items-center justify-between border-b border-rule bg-paper-2 px-4 py-2.5">
                 <h3 className="text-sm font-medium text-ink-2">Other editors</h3>
                 <span className="font-mono text-[11px] text-ink-2">
-                  {linesOther} lines · <span className="text-accent-ink">{magicOther} magic numbers</span>
+                  {linesOther} lines · <span className="text-accent-ink">{magicOther} numbers</span>
                 </span>
               </div>
               <pre className="max-h-[26rem] overflow-auto py-3 font-mono text-[11px] leading-[1.75] text-ink-2">

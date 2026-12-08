@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1
+
+- **Align** no longer overlaps nodes in diagrams that use `on grid` (distances are now centre to centre, as TikZ measures them).
+- Landing page accuracy fixes: the comparison example puts an arrowhead on every edge, the number count includes every value, and the template captions match the templates.
+- The free-body template's floor hatching no longer runs through the weight arrow.
+- FAQ: calc-placed nodes can be dragged; only `\foreach` copies are edited in code.
+
 ## v0.2.0
 
 - **Right-click menu** on anything in the canvas: edit label, change text size, delete, and **Detach**, which lists each relationship (position, wires, labels) so you can unlink one or all of them. **Reattach wires** links a moved part back up.

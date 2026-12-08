@@ -10,7 +10,8 @@
 
   % Floor with hatching underneath.
   \draw[ground] (-2.5,-0.6) -- (2.5,-0.6);
-  \foreach \x in {-2.4,-2,...,2.4}
+  % No hatch stroke at x=0, where the weight arrow passes through.
+  \foreach \x in {-2.4,-2,-1.6,-1.2,-0.8,-0.4,0.4,0.8,1.2,1.6,2,2.4}
     \draw (\x,-0.6) -- (\x-0.2,-0.85);
 
   % Forces start at the block's anchors so they follow it when it moves.
