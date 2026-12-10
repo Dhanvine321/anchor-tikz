@@ -185,13 +185,16 @@ export function nudgeRel(rel: Rel, key: "left" | "right" | "up" | "down", step =
   return r;
 }
 
-/** All boxes inside the view, and no two boxes overlapping. Invalid drags are simply ignored. */
-export function isValid(boxes: Record<string, Box>): boolean {
+/**
+ * All boxes inside the view, and no two boxes overlapping. Invalid drags are simply ignored.
+ * `dy` is the demo's current vertical re-centring offset (see centreShift).
+ */
+export function isValid(boxes: Record<string, Box>, dy = 0): boolean {
   const list = Object.values(boxes);
   const m = 0.05;
   for (const b of list) {
     if (b.x - b.w / 2 < VIEW.x + m || b.x + b.w / 2 > VIEW.x + VIEW.w - m) return false;
-    if (b.y - b.h / 2 < VIEW.y + m || b.y + b.h / 2 > VIEW.y + VIEW.h - m) return false;
+    if (b.y + dy - b.h / 2 < VIEW.y + m || b.y + dy + b.h / 2 > VIEW.y + VIEW.h - m) return false;
   }
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
@@ -203,6 +206,32 @@ export function isValid(boxes: Record<string, Box>): boolean {
     }
   }
   return true;
+}
+
+/** Vertical offset that centres the drawing in the view, so a staircase up or down has room to grow. */
+export function centreShift(boxes: Record<string, Box>): number {
+  const list = Object.values(boxes);
+  if (!list.length) return 0;
+  const lo = Math.min(...list.map((b) => b.y - b.h / 2));
+  const hi = Math.max(...list.map((b) => b.y + b.h / 2));
+  return Math.round((-(lo + hi) / 2) * 100) / 100;
+}
+
+/**
+ * The vertical offset closest to `current` that keeps every box inside the view,
+ * or null if the drawing is taller than the view. Used while dragging, so the
+ * view pans only as much as needed (like edge-scrolling).
+ */
+export function fitShift(boxes: Record<string, Box>, current: number): number | null {
+  const list = Object.values(boxes);
+  if (!list.length) return current;
+  const m = 0.05;
+  const lo = Math.min(...list.map((b) => b.y - b.h / 2));
+  const hi = Math.max(...list.map((b) => b.y + b.h / 2));
+  const min = VIEW.y + m - lo + 1e-6;
+  const max = VIEW.y + VIEW.h - m - hi - 1e-6;
+  if (min > max) return null;
+  return Math.min(max, Math.max(min, current));
 }
 
 export function withRel(model: HeroModel, id: string, rel: Rel): HeroModel {

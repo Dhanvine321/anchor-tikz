@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.2
+
+- **Link dots**: select a node and drag one of its side dots onto any other object or line end to link them. The node stays where it is.
+- **Attach to** in the right-click menu (and *Attach start/end to* for lines), plus **Connect touching wire ends**. Unnamed text (like an axis label) and line ends can now be linked to; Anchor names them and reorders the code when needed.
+- Snake and zigzag decorations are drawn, and export asks for the right library.
+- Pasting a share link into an open editor tab opens it; dragging a `\foreach` copy explains why it can't move.
+- Landing demo: blocks can now step diagonally twice in a row without hitting the edge.
+
 ## v0.2.1
 
 - **Align** no longer overlaps nodes in diagrams that use `on grid` (distances are now centre to centre, as TikZ measures them).

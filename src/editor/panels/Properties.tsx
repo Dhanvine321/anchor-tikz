@@ -29,6 +29,7 @@ import {
   type AlignMode,
 } from "@/core/ops/edit";
 import { setEdgeLabel, setEdgeRoute } from "@/core/ops/edge";
+import { attachNode, linkTargets, type LinkTarget } from "@/core/ops/link";
 import { fmt, PT_PER } from "@/core/tikz/units";
 import { Button, Field, Input, Select, Tip } from "@/components/ui";
 import { useEditor } from "../store";
@@ -152,10 +153,9 @@ function NodeProps({ n }: { n: IRNode }) {
   const shape = ["circle", "ellipse", "diamond", "rectangle"].find((k) => keys.includes(k) || optValue(n, "shape") === k) ?? (n.isCoordinate ? "coordinate" : "rectangle");
   const pl = n.placement;
   const isRel = pl.kind === "relative";
-  // Any other named node: if it is written later, the op reorders the code (TikZ needs it defined first).
-  const otherNodes = doc.diagram.items.filter((i): i is IRNode => i.type === "node" && !!i.name && i.id !== n.id && !i.isCoordinate && !i.readonly);
-  const earlierNames = otherNodes.filter((i) => i.src.stmt.from < n.src.stmt.from).map((i) => i.name!);
-  const targetNames = otherNodes.map((i) => i.name!);
+  // Any other node, nearest first. Unnamed ones get a name when picked; one written
+  // later is moved up in the code (TikZ needs it defined first). Picking keeps this node in place.
+  const targets = linkTargets(doc, n.id).filter((t): t is Extract<LinkTarget, { kind: "node" }> => t.kind === "node");
   const relDist = isRel && pl.distance ? pl.distance.map((d) => `${fmt(d.value)}${d.unit}`).join(" and ") : "";
   const relTarget = isRel ? (doc.byId.get(pl.of.node) as IRNode | undefined)?.name ?? "" : "";
   const dist = useCommit(relDist, (v) => isRel && run(setRelativePlacement(st().doc, n.id, pl.direction, v, relTarget + (pl.of.anchor ? `.${pl.of.anchor}` : ""))));
@@ -188,7 +188,7 @@ function NodeProps({ n }: { n: IRNode }) {
       {!n.readonly && (
         <Section title="Position">
           <div className="flex gap-1">
-            <Button size="sm" variant="outline" data-active={isRel} className={isRel ? "border-accent" : ""} onClick={() => !isRel && targetNames[0] && run(setRelativePlacement(st().doc, n.id, "right", "", earlierNames[earlierNames.length - 1] ?? targetNames[0]))} disabled={!targetNames.length}>
+            <Button size="sm" variant="outline" data-active={isRel} className={isRel ? "border-accent" : ""} onClick={() => !isRel && targets[0] && run(attachNode(st().doc, n.id, targets[0]))} disabled={!targets.length}>
               Relative
             </Button>
             <Button size="sm" variant="outline" className={!isRel ? "border-accent" : ""} onClick={() => isRel && sn && run(setAbsolutePlacement(st().doc, n.id, fmt(sn.center.x / CM), fmt(sn.center.y / CM)))}>
@@ -204,7 +204,15 @@ function NodeProps({ n }: { n: IRNode }) {
                 <Input {...dist} placeholder="node distance" aria-label="Distance" />
               </Field>
               <Field label="Of">
-                <Select ariaLabel="Relative to" value={relTarget} options={targetNames} onChange={(v) => run(setRelativePlacement(st().doc, n.id, pl.direction, relDist, v))} />
+                <Select
+                  ariaLabel="Relative to"
+                  value={pl.of.node}
+                  options={targets.map((t) => ({ value: t.id, label: t.label }))}
+                  onChange={(v) => {
+                    const t = targets.find((x) => x.id === v);
+                    if (t) run(attachNode(st().doc, n.id, t));
+                  }}
+                />
               </Field>
             </>
           ) : (

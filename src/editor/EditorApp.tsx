@@ -122,6 +122,24 @@ export default function EditorApp() {
     })();
   }, []);
 
+  // A share link pasted into an already-open editor tab only changes the hash.
+  // Open it as a new diagram (the current one stays in Open recent, and undo works).
+  useEffect(() => {
+    const onHash = () => {
+      const shared = readShareHash(location.hash);
+      if (!shared) return;
+      const s = useEditor.getState();
+      s.load(shared.source, { name: shared.name, id: newId(), keepHistory: true });
+      history.replaceState(null, "", "/editor");
+      const st = useEditor.getState();
+      void saveProject({ id: st.projectId, name: st.projectName, source: st.source });
+      st.notify(`Opened shared diagram "${shared.name}"`);
+      requestAnimationFrame(() => fitView());
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   // Re-measure labels once fonts (KaTeX) finish loading.
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;

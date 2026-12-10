@@ -9,7 +9,7 @@
 import type { AnchorRef, Diagram, Direction, Id, IREdge, IRNode, IRPath, IRStyle, PointExpr, Route } from "../ir";
 import { parseCoordValue } from "../tikz/parser";
 import { evalExpr, parseLength, stripBraces, toPt, type Length } from "../tikz/units";
-import { add, anchorPoint, arcCmds, borderAtAngle, borderToward, ellipseCmds, lerp, pointAlong, polar, sub } from "./geometry";
+import { add, anchorPoint, arcCmds, borderAtAngle, borderToward, ellipseCmds, lerp, morphPath, pointAlong, polar, sub } from "./geometry";
 import type { PathCmd, Pt, Scene, SceneItem, SceneNode, ScenePath, SceneTip, ShapeKind, TextMeasurer } from "./scene";
 import { applyOptions, defaultStyle, expand, inheritedFor, parseNested, type RenderStyle, type StyleEnv, type TipSpec } from "./style";
 
@@ -460,6 +460,7 @@ class Layouter {
   }
 
   emitPath(id: Id, ownerId: Id, cmds: PathCmd[], st: RenderStyle, readonly?: string, suffix = "") {
+    if (st.decorate && st.decoration) cmds = morphPath(cmds, st.decoration.kind, st.decoration.amplitude, st.decoration.segment);
     const tips: SceneTip[] = [];
     if (st.endTip && st.endTip.kind !== "none") {
       const r = shortenEnd(cmds, st.endTip, st.lineWidth);

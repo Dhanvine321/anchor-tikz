@@ -523,7 +523,7 @@ export function align(doc: ParsedDoc, ids: Id[], mode: AlignMode): OpResult {
 }
 
 /** Replaces a node's placement with a positioning entry (+ optional anchor). */
-function replacePlacement(doc: ParsedDoc, n: IRNode, entry: string, anchor: string | null): TextEdit[] {
+export function replacePlacement(doc: ParsedDoc, n: IRNode, entry: string, anchor: string | null): TextEdit[] {
   const src = doc.source;
   const edits: TextEdit[] = [];
   const [key, ...rest] = entry.split("=");
@@ -783,16 +783,19 @@ export function setRelativePlacement(doc: ParsedDoc, id: Id, direction: string, 
  * (if everything `tgt` depends on is already defined there), or else move `n`
  * down to just after `tgt` (if nothing in between uses `n`).
  */
-function reorderForReference(doc: ParsedDoc, n: IRNode, tgt: Item, placed: TextEdit[]): OpResult {
+export function reorderForReference(doc: ParsedDoc, n: Item, tgt: Item, placed: TextEdit[]): OpResult {
   const src = doc.source;
   const nr = n.src.stmt;
   const tr = tgt.src.stmt;
-  if (n.scope || tgt.scope) return { error: "Both nodes need to be outside scopes to reorder them." };
+  if (scopeOf(n) || scopeOf(tgt)) return { error: "Both objects need to be outside scopes to reorder them." };
   const stmtItems = (r: Range) => doc.diagram.items.filter((i) => i.src.stmt.from === r.from);
   const defAt = (id: Id) => doc.byId.get(id)?.src.stmt.from ?? Infinity;
-  const tgtRefs = stmtItems(tr).flatMap(refsOf);
+  // A statement can define several things (a path and the nodes on it).
+  const inTgt = new Set(stmtItems(tr).map((i) => i.id));
+  const inN = new Set(stmtItems(nr).map((i) => i.id));
+  const tgtRefs = stmtItems(tr).flatMap(refsOf).filter((r) => !inTgt.has(r));
   const canLift = tgtRefs.every((r) => defAt(r) < nr.from);
-  const users = doc.diagram.items.filter((i) => i.src.stmt.from > nr.from && i.src.stmt.from <= tr.from && refsOf(i).includes(n.id));
+  const users = doc.diagram.items.filter((i) => i.src.stmt.from > nr.from && i.src.stmt.from <= tr.from && !inN.has(i.id) && refsOf(i).some((r) => inN.has(r)));
   const canSink = !users.length;
   if (!canLift && !canSink) return { error: "That would make the two nodes depend on each other." };
   // Apply the placement change first (it lies inside n's statement), then move.
@@ -824,4 +827,8 @@ export function setAbsolutePlacement(doc: ParsedDoc, id: Id, x: string, y: strin
   }
   if (p.kind === "at" && n.src.at) return minimalEdit(src, n.src.at.from, n.src.at.to, `(${x},${y})`);
   return absolutizeTo(doc, n, `(${x},${y})`);
+}
+
+function scopeOf(it: Item): Id | undefined {
+  return "scope" in it ? (it.scope as Id | undefined) : undefined;
 }

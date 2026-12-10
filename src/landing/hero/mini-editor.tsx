@@ -25,6 +25,8 @@ import {
   generate,
   inferRel,
   isValid,
+  centreShift,
+  fitShift,
   layout,
   nudgeRel,
   relToTikz,
@@ -62,7 +64,14 @@ const NODE_NAMES: Record<string, string> = { a: "input x", b: "hidden layer σ(W
 export function MiniEditor({ labels }: { labels: Record<string, string> }) {
   const [model, setModel] = useState<HeroModel>(INITIAL_MODEL);
   const { code, lineOf } = useMemo(() => generate(model), [model]);
-  const boxes = useMemo(() => layout(model), [model]);
+  // `shift` pans the drawing vertically: during a drag only as much as needed to keep
+  // every block in view, and on release it re-centres. Boxes below are in view coordinates.
+  const [shift, setShift] = useState(0);
+  const shiftRef = useRef(0);
+  const boxes = useMemo(() => {
+    const raw = layout(model);
+    return Object.fromEntries(Object.entries(raw).map(([k, b]) => [k, { ...b, y: b.y + shift }])) as typeof raw;
+  }, [model, shift]);
   // Event handlers and the rAF demo read the latest values through refs.
   const modelRef = useRef(model);
   const codeRef = useRef(code);
@@ -70,6 +79,11 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
     modelRef.current = model;
     codeRef.current = code;
   }, [model, code]);
+  const recentre = useCallback(() => {
+    const s = centreShift(layout(modelRef.current));
+    shiftRef.current = s;
+    setShift(s);
+  }, []);
 
   // `baseline` is the code at the start of the current gesture; the diff against it is what we mark.
   const [baseline, setBaseline] = useState(code);
@@ -99,7 +113,13 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
     const r0 = node.rel;
     if (rel.sx === r0.sx && rel.sy === r0.sy && rel.h === r0.h && rel.v === r0.v) return;
     const next = withRel(m, id, rel);
-    if (!isValid(layout(next))) return;
+    const nb = layout(next);
+    const s = fitShift(nb, shiftRef.current);
+    if (s === null || !isValid(nb, s)) return;
+    if (s !== shiftRef.current) {
+      shiftRef.current = s;
+      setShift(s);
+    }
     modelRef.current = next;
     setModel(next);
   }, []);
@@ -200,7 +220,7 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
     const r = wrapRef.current!.getBoundingClientRect();
     return {
       x: VIEW.x + ((e.clientX - r.left) / r.width) * VIEW.w,
-      y: VIEW.y + VIEW.h - ((e.clientY - r.top) / r.height) * VIEW.h,
+      y: VIEW.y + VIEW.h - ((e.clientY - r.top) / r.height) * VIEW.h - shiftRef.current,
     };
   };
 
@@ -225,6 +245,7 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
     dragRef.current = null;
     const rel = modelRef.current.nodes.find((n) => n.id === d.id)?.rel;
     if (rel) setAnnounce(`Node ${d.id} is now ${relToTikz(rel)}`);
+    recentre();
     endGesture();
   };
 
@@ -241,14 +262,21 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
     if (!node?.rel) return;
     const rel = nudgeRel(node.rel, dir, e.shiftKey ? 0.5 : 0.1);
     const next = withRel(m, id, rel);
-    if (!isValid(layout(next))) return;
+    const nb = layout(next);
+    const s = fitShift(nb, shiftRef.current);
+    if (s === null || !isValid(nb, s)) return;
+    shiftRef.current = s;
+    setShift(s);
     if (active !== id) beginGesture(id);
     window.clearTimeout(fadeTimer.current);
     modelRef.current = next;
     setModel(next);
     setAnnounce(`Node ${id}: ${relToTikz(rel)}`);
     window.clearTimeout(keyTimer.current);
-    keyTimer.current = window.setTimeout(endGesture, 700);
+    keyTimer.current = window.setTimeout(() => {
+      recentre();
+      endGesture();
+    }, 700);
   };
 
   const reset = () => {
@@ -256,6 +284,8 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
     beginGesture("b");
     modelRef.current = INITIAL_MODEL;
     setModel(INITIAL_MODEL);
+    shiftRef.current = 0;
+    setShift(0);
     endGesture();
   };
 
@@ -308,7 +338,7 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
                 {activeNode?.rel && (
                   <Dims of={boxes[activeNode.rel.of]} node={boxes[activeNode.id]} rel={activeNode.rel} />
                 )}
-                {demo.cursor && <DemoCursor p={demo.cursor} pressing={demo.pressing} />}
+                {demo.cursor && <DemoCursor p={{ x: demo.cursor.x, y: demo.cursor.y + shift }} pressing={demo.pressing} />}
               </svg>
 
               {model.nodes.map((n) => {

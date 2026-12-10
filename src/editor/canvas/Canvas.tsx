@@ -13,6 +13,7 @@ import type { Pt, SceneNode } from "@/core/layout/scene";
 import { addEdge, addNode, addPath, deleteItems, setNodeSize, setOption, type PathPoint } from "@/core/ops/edit";
 import { stepFontSize } from "../font";
 import { detachRelations, moveNodeLabel, reattachWires, relationsOf, translatePath, type DetachedEnd, type Relation } from "@/core/ops/connect";
+import { attachNode, attachPathEnd, connectTouching, displayName, linkCoordToAnchor, linkCoordToTarget, linkTargets, pathEndPoint, touchingCount, type LinkTarget } from "@/core/ops/link";
 import { makeRelative, moveCoord, moveLabel, moveNodes, reconnectEdge, suggestRelative, transformFor } from "@/core/ops/move";
 import type { ParsedDoc } from "@/core/document";
 import type { CoordSyntax } from "@/core/tikz/syntax";
@@ -34,7 +35,9 @@ type Drag =
   | { kind: "nodelabel"; base: string; baseDoc: ParsedDoc; owner: Id; k: number; start: Pt; startCenter: Pt; tx: string; moved: boolean }
   | { kind: "label"; base: string; baseDoc: ParsedDoc; id: Id; start: Pt; startCenter: Pt; tx: string; moved: boolean }
   | { kind: "resize"; base: string; baseDoc: ParsedDoc; id: Id; center: Pt; circle: boolean; rotate: number; tx: string }
-  | { kind: "rotate"; base: string; baseDoc: ParsedDoc; id: Id; center: Pt; tx: string; angle: number };
+  | { kind: "rotate"; base: string; baseDoc: ParsedDoc; id: Id; center: Pt; tx: string; angle: number }
+  /** Dragging from a node's link dot onto another object. */
+  | { kind: "link"; id: Id; from: Pt; cur: Pt; targets: LinkTarget[]; target: LinkTarget | null };
 
 interface Handle {
   at: Pt;
@@ -48,7 +51,7 @@ interface Handle {
 
 function nodeName(doc: ParsedDoc, id: Id): string {
   const it = doc.byId.get(id);
-  return it && it.type === "node" && it.name ? it.name : id.replace(/@.*/, "");
+  return it && it.type === "node" ? displayName(doc, id) : id.replace(/@.*/, "");
 }
 
 /**
@@ -220,6 +223,12 @@ export function Canvas() {
         if (sn) setDragBoth({ kind: "resize", base: st.source, baseDoc: st.doc, id: sn.id, center: sn.center, circle: sn.shape === "circle", rotate: sn.rotate || 0, tx: `resize${++txCounter.current}` });
         return;
       }
+      if (kind === "link") {
+        const id = handle.dataset.owner!;
+        const from = { x: Number(handle.dataset.x), y: Number(handle.dataset.y) };
+        setDragBoth({ kind: "link", id, from, cur: p, targets: linkTargets(st.doc, id), target: null });
+        return;
+      }
       if (kind === "rotate") {
         const sn = st.doc.scene.nodes.get(handle.dataset.owner!);
         if (sn) setDragBoth({ kind: "rotate", base: st.source, baseDoc: st.doc, id: sn.id, center: sn.center, tx: `rotate${++txCounter.current}`, angle: sn.rotate || 0 });
@@ -304,6 +313,9 @@ export function Canvas() {
       case "box":
         setDragBoth({ ...d, cur: p });
         break;
+      case "link":
+        setDragBoth({ ...d, cur: p, target: linkTargetAt(st.doc, d.targets, p, st.view.zoom) });
+        break;
       case "move": {
         const delta = { x: p.x - d.start.x, y: p.y - d.start.y };
         if (!d.moved && Math.hypot(delta.x, delta.y) * st.view.zoom < 3) return;
@@ -311,6 +323,12 @@ export function Canvas() {
         const pStart = d.starts.get(d.primary) ?? psn.center;
         let target = { x: pStart.x + delta.x, y: pStart.y + delta.y };
         const prim = d.baseDoc.byId.get(d.primary);
+        if (prim?.type === "node" && prim.readonly && d.ids.length === 1) {
+          // Say why instead of silently ignoring the drag (once per gesture).
+          if (!d.moved) st.notify(`Can't drag this: ${prim.readonly}.`);
+          dragRef.current = { ...d, moved: true };
+          return;
+        }
         const isAbsolute = prim?.type === "node" && prim.placement.kind === "at";
         if (snapping) {
           const r = snapCenter(d.baseDoc.scene, new Set(d.ids), psn, target, st.view.zoom, isAbsolute ? 0.25 * CM : null);
@@ -411,14 +429,28 @@ export function Canvas() {
           } else if (snapping) v = { x: Math.round(v.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(v.y / (0.25 * CM)) * 0.25 * CM };
           q = { x: d.relBase.x + v.x, y: d.relBase.y + v.y };
         } else if (snapping) q = { x: Math.round(p.x / (0.25 * CM)) * 0.25 * CM, y: Math.round(p.y / (0.25 * CM)) * 0.25 * CM };
-        // Over a named node's anchor: link the end to it, e.g. (R1.west).
+        // Over a node's anchor: link the end to it, e.g. (R1.west). Unnamed nodes get a
+        // name, and the code is reordered if the node is written after this line.
         const near = nearAnchors(d.baseDoc.scene, p, st.view.zoom, names);
-        const target = near.snap && d.baseDoc.byId.get(near.snap.ref.node);
-        if (near.snap && target?.type === "node" && target.name && !(d.pe.kind === "rel" && d.pe.rel === "+")) {
-          setAnchors({ shown: near.shown, snap: near.snap });
-          const ref = near.snap.ref.anchor ? `${target.name}.${near.snap.ref.anchor}` : target.name;
-          st.dispatchFrom(d.base, [{ from: d.co.from, to: d.co.to, insert: `(${ref})` }], { origin: "canvas", tx: d.tx });
-          break;
+        if (near.snap && !(d.pe.kind === "rel" && d.pe.rel === "+")) {
+          const linked = linkCoordToAnchor(d.baseDoc, d.co.from, near.snap.ref.node, near.snap.ref.anchor);
+          if (Array.isArray(linked)) {
+            setAnchors({ shown: near.shown, snap: near.snap });
+            st.dispatchFrom(d.base, linked, { origin: "canvas", tx: d.tx });
+            break;
+          }
+        }
+        // Over another line's end (an axis tip): link to it with a named coordinate.
+        if (!(d.pe.kind === "rel" && d.pe.rel === "+")) {
+          const ends = linkTargets(d.baseDoc, d.pathId, p).filter((t) => t.kind === "pathEnd");
+          const end = linkTargetAt(d.baseDoc, ends, p, st.view.zoom);
+          const linked = end && linkCoordToTarget(d.baseDoc, d.co.from, end);
+          if (end && Array.isArray(linked)) {
+            const hit: AnchorHit = { ref: { node: "" }, at: end.at, label: end.label };
+            setAnchors({ shown: [...near.shown, hit], snap: hit });
+            st.dispatchFrom(d.base, linked, { origin: "canvas", tx: d.tx });
+            break;
+          }
         }
         setAnchors(near.shown.length ? { shown: near.shown, snap: null } : { shown: [], snap: null });
         const edits = moveCoord(d.baseDoc, d.co, d.pe, d.scope, q, d.relBase);
@@ -434,6 +466,11 @@ export function Canvas() {
     setGuides([]);
     const st = useEditor.getState();
     if (!d) return;
+    if (d.kind === "link") {
+      if (d.target) st.run(attachNode(st.doc, d.id, d.target), { ok: `Linked: placed relative to ${d.target.label}. It now follows when that moves.`, select: [d.id] });
+      else if (Math.hypot(d.cur.x - d.from.x, d.cur.y - d.from.y) * st.view.zoom > 8) st.notify("Drop on another object or a line end to link to it.");
+      return;
+    }
     if (d.kind === "box") {
       const minX = Math.min(d.start.x, d.cur.x);
       const maxX = Math.max(d.start.x, d.cur.x);
@@ -680,6 +717,42 @@ export function Canvas() {
                   style={resizable ? { cursor: sx === sy ? "nwse-resize" : "nesw-resize" } : undefined}
                 />
               ))}
+              {/* link dots: drag one onto another object to place this node relative to it */}
+              {selectedNodes.length === 1 &&
+                tool === "select" &&
+                !n.readonly &&
+                !n.isLabel &&
+                (
+                  [
+                    [1, 0],
+                    [-1, 0],
+                    [0, 1],
+                    [0, -1],
+                  ] as const
+                ).map(([sx, sy]) => {
+                  const ox = sx * Math.max(n.hw + n.outerSep + px(3), px(11));
+                  const oy = sy * Math.max(n.hh + n.outerSep + px(3), px(11));
+                  const a = ((n.rotate || 0) * Math.PI) / 180;
+                  const world = { x: n.center.x + ox * Math.cos(a) - oy * Math.sin(a), y: n.center.y + ox * Math.sin(a) + oy * Math.cos(a) };
+                  return (
+                    <circle
+                      key={`link-${sx}-${sy}`}
+                      data-handle="link"
+                      data-owner={n.id}
+                      data-x={world.x}
+                      data-y={world.y}
+                      cx={n.center.x + ox}
+                      cy={-n.center.y - oy}
+                      r={px(4.5)}
+                      fill="var(--accent)"
+                      stroke="#fff"
+                      strokeWidth={px(1.5)}
+                      style={{ cursor: "crosshair" }}
+                    >
+                      <title>Drag onto another object to link to it</title>
+                    </circle>
+                  );
+                })}
             </g>
             );
           })}
@@ -742,6 +815,22 @@ export function Canvas() {
               <line x1={relation.a.x} y1={-relation.a.y} x2={relation.b.x} y2={-relation.b.y} stroke="var(--accent)" strokeWidth={px(1)} />
               <circle cx={relation.a.x} cy={-relation.a.y} r={px(3)} fill="var(--accent)" />
               <circle cx={relation.b.x} cy={-relation.b.y} r={px(3)} fill="var(--accent)" />
+            </g>
+          )}
+
+          {/* link drag: line ends you can drop on, the hovered target, and a rubber band */}
+          {drag?.kind === "link" && (
+            <g pointerEvents="none">
+              {drag.targets.map((t, i) =>
+                t.kind === "pathEnd" ? <circle key={i} cx={t.at.x} cy={-t.at.y} r={px(3.5)} fill="#fff" stroke="var(--accent)" strokeWidth={px(1)} /> : null,
+              )}
+              {drag.target?.kind === "node" &&
+                (() => {
+                  const tn = doc.scene.nodes.get(drag.target.id);
+                  return tn ? <rect x={tn.center.x - tn.hw - tn.outerSep - px(4)} y={-tn.center.y - tn.hh - tn.outerSep - px(4)} width={2 * (tn.hw + tn.outerSep) + px(8)} height={2 * (tn.hh + tn.outerSep) + px(8)} rx={px(3)} fill="rgb(228 87 46 / 0.08)" stroke="var(--accent)" strokeWidth={px(1.5)} /> : null;
+                })()}
+              {drag.target?.kind === "pathEnd" && <circle cx={drag.target.at.x} cy={-drag.target.at.y} r={px(6)} fill="var(--accent)" stroke="#fff" strokeWidth={px(1.5)} />}
+              <line x1={drag.from.x} y1={-drag.from.y} x2={(drag.target?.at ?? drag.cur).x} y2={-(drag.target?.at ?? drag.cur).y} stroke="var(--accent)" strokeWidth={px(1.5)} strokeDasharray={`${px(5)} ${px(3)}`} />
             </g>
           )}
 
@@ -943,7 +1032,7 @@ function Rulers({ w, h }: { w: number; h: number }) {
 }
 
 /** Right-click menu for a canvas object. */
-type MenuItem = { label: string; hint?: string; disabled?: boolean; sub?: MenuItem[]; run: () => void };
+type MenuItem = { label: string; hint?: string; disabled?: boolean; sep?: boolean; sub?: MenuItem[]; run: () => void };
 
 function ContextMenu({ x, y, id, flip, detached, onClose }: { x: number; y: number; id: Id; flip: boolean; detached: Map<string, DetachedEnd[]>; onClose: () => void }) {
   const [open, setOpen] = useState<number | null>(null);
@@ -969,24 +1058,50 @@ function ContextMenu({ x, y, id, flip, detached, onClose }: { x: number; y: numb
     if (!r.edits.length) return;
     for (const e of r.ends) detached.set(e.name, [...(detached.get(e.name) ?? []), e]);
     st.dispatch(r.edits, { origin: "canvas", select: [relId] });
-    st.notify(list.length > 1 ? "Detached. Drag to move; drop a wire end on an anchor to connect it again." : `Detached: ${list[0].label}`);
+    st.notify(`${list.length > 1 ? "Detached" : `Detached: ${list[0].label}`}. To link again, right-click → Attach to${r.ends.length ? " or Reattach wires" : ""}.`);
   };
   const sub: MenuItem[] = rels.map((r) => ({ label: r.label, run: () => detach([r]) }));
-  if (rels.length > 1) sub.push({ label: "All of the above", run: () => detach(rels) });
+  if (rels.length > 1) sub.push({ label: "All of the above", sep: true, run: () => detach(rels) });
   items.push({ label: node?.placement.kind === "onPath" ? "Detach arrow" : "Detach", hint: rels.length ? undefined : "nothing attached", disabled: !rels.length, sub, run: () => {} });
+
+  // "Attach to": build a relationship from where things are now.
+  const attachList = (targets: LinkTarget[], make: (t: LinkTarget) => ReturnType<typeof attachNode>, what: string): MenuItem[] =>
+    targets.slice(0, 10).map((t) => ({
+      label: t.label,
+      run: () => st.run(make(t), { ok: `${what} ${t.label}. It now follows when that moves.` }),
+    }));
+  const relItem = doc.byId.get(relId);
   if (node && node.placement.kind !== "onPath") {
-    items.push({
-      label: "Reattach wires",
-      hint: ends ? undefined : "nothing detached",
-      disabled: !canReattach,
-      run: () => {
-        const edits = reattachWires(useEditor.getState().doc, ends!);
-        if (!edits.length) return;
-        detached.delete(node.name!);
-        st.dispatch(edits, { origin: "canvas", select: [id] });
-        st.notify(`Wires reattached to ${node.name}.`);
-      },
-    });
+    const targets = linkTargets(doc, id);
+    items.push({ label: "Attach to", hint: targets.length ? undefined : "nothing nearby", disabled: !targets.length || !!node.readonly, sub: attachList(targets, (t) => attachNode(useEditor.getState().doc, id, t), "Placed relative to"), run: () => {} });
+    const touching = touchingCount(doc, id);
+    if (touching) items.push({ label: `Connect ${touching} touching wire end${touching > 1 ? "s" : ""}`, run: () => st.run(connectTouching(useEditor.getState().doc, id), { ok: `Wires connected to ${displayName(doc, id)}.` }) });
+    if (ends) {
+      items.push({
+        label: "Reattach wires",
+        hint: canReattach ? `${ends.length} detached` : "ends were moved",
+        disabled: !canReattach,
+        run: () => {
+          const edits = reattachWires(useEditor.getState().doc, ends);
+          if (!edits.length) return;
+          detached.delete(node.name!);
+          st.dispatch(edits, { origin: "canvas", select: [id] });
+          st.notify(`Detached wires reattached to ${node.name} where it is now.`);
+        },
+      });
+    }
+  } else if (relItem && (relItem.type === "path" || relItem.type === "edge")) {
+    for (const end of ["start", "end"] as const) {
+      const p = pathEndPoint(doc, relId, end);
+      const targets = p ? linkTargets(doc, relId, p) : [];
+      items.push({
+        label: `Attach ${end} to`,
+        hint: p ? (targets.length ? undefined : "nothing nearby") : "set by code",
+        disabled: !p || !targets.length,
+        sub: attachList(targets, (t) => attachPathEnd(useEditor.getState().doc, relId, end, t), `${end === "start" ? "Start" : "End"} attached to`),
+        run: () => {},
+      });
+    }
   }
   items.push({ label: "Delete", run: () => st.run(deleteItems(doc, [id])) });
   return (
@@ -1028,7 +1143,7 @@ function ContextMenu({ x, y, id, flip, detached, onClose }: { x: number; y: numb
                     onClose();
                     c.run();
                   }}
-                  className={`${ITEM_CLS} ${j === m.sub!.length - 1 && m.sub!.length > 1 ? "mt-1 border-t border-rule pt-1.5" : ""}`}
+                  className={`${ITEM_CLS} ${c.sep ? "mt-1 border-t border-rule pt-1.5" : ""}`}
                 >
                   <span>{c.label}</span>
                 </button>
@@ -1042,6 +1157,38 @@ function ContextMenu({ x, y, id, flip, detached, onClose }: { x: number; y: numb
 }
 
 const ITEM_CLS = "flex w-full items-center justify-between gap-4 rounded px-2 py-1 text-left hover:bg-paper-2 disabled:cursor-default disabled:opacity-45 disabled:hover:bg-transparent";
+
+/**
+ * The link target under the pointer: a line end within a few pixels first
+ * (they are small), else the smallest node whose box contains the point.
+ */
+function linkTargetAt(doc: ParsedDoc, targets: LinkTarget[], p: Pt, zoom: number): LinkTarget | null {
+  let best: LinkTarget | null = null;
+  let bd = 14 / zoom;
+  for (const t of targets) {
+    if (t.kind !== "pathEnd") continue;
+    const d = Math.hypot(t.at.x - p.x, t.at.y - p.y);
+    if (d < bd) {
+      bd = d;
+      best = t;
+    }
+  }
+  if (best) return best;
+  let area = Infinity;
+  const pad = 6 / zoom;
+  for (const t of targets) {
+    if (t.kind !== "node") continue;
+    const sn = doc.scene.nodes.get(t.id);
+    if (!sn) continue;
+    const hw = sn.hw + sn.outerSep + pad;
+    const hh = sn.hh + sn.outerSep + pad;
+    if (Math.abs(p.x - sn.center.x) <= hw && Math.abs(p.y - sn.center.y) <= hh && hw * hh < area) {
+      area = hw * hh;
+      best = t;
+    }
+  }
+  return best;
+}
 
 /** Nearest node or path to p within tol (world units), for forgiving right-clicks. */
 function pickNear(doc: ParsedDoc, p: Pt, tol: number): Id | undefined {

@@ -10,7 +10,7 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
   },
   {
     q: "Does it need LaTeX installed?",
-    a: "No. Anchor draws TikZ itself, in your browser, following TikZ's own rules for positioning, anchors and arrow tips. We check the canvas against real LaTeX output on 36 test diagrams, part of 370 automated tests.",
+    a: "No. Anchor draws TikZ itself, in your browser, following TikZ's own rules for positioning, anchors and arrow tips. We check the canvas against real LaTeX output on 36 test diagrams, part of 388 automated tests.",
   },
   {
     q: "Can it edit my existing TikZ?",

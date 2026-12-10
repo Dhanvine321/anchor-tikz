@@ -46,7 +46,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
-      <body className="min-h-full">
+      {/* Extensions (e.g. ColorZilla) add attributes to <body> before React hydrates. */}
+      <body className="min-h-full" suppressHydrationWarning>
         <ThemeProvider>{children}</ThemeProvider>
         {/* Only on Vercel deployments; local previews make no analytics requests. */}
         {process.env.VERCEL === "1" && <Analytics />}

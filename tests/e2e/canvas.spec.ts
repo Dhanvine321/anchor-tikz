@@ -122,6 +122,77 @@ test.describe("canvas", () => {
     expect(await code(page)).toContain(String.raw`\draw (V.north) |- (R1.west);`);
   });
 
+  test("function on axes: Attach to links the equation to the unnamed axis label", async ({ page }) => {
+    await page.goto("/editor?template=function-axes");
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await page.waitForTimeout(500);
+    const b = await nodeBox(page, "eq");
+    await page.mouse.click(b.cx, b.cy, { button: "right" });
+    await page.getByRole("menuitem", { name: /^Attach to/ }).hover();
+    await page.getByRole("menuitem", { name: '"x"', exact: true }).click();
+    const out = await code(page);
+    expect(out).toContain(String.raw`node[right] (x) {$x$}`);
+    expect(out).toMatch(/\\node\[blue, right, [a-z ]+=[^\]]* of x\] \(eq\)/);
+    const b2 = await nodeBox(page, "eq");
+    expect(Math.abs(b2.cx - b.cx)).toBeLessThan(12);
+    await expect(page.getByRole("status")).toContainText('Placed relative to "x"');
+  });
+
+  test("link dots: drag from a selected node onto text or a line end to link", async ({ page }) => {
+    await page.goto("/editor?template=function-axes");
+    await expect(page.locator(".cm-content")).toBeVisible();
+    await page.waitForTimeout(500);
+    const dotOf = async () => {
+      const dots = page.locator('[data-handle="link"]');
+      await expect(dots).toHaveCount(4);
+      return (await dots.first().boundingBox())!; // the east dot
+    };
+    // eq → the axis label $x$
+    const eq = await nodeBox(page, "eq");
+    await page.mouse.click(eq.cx, eq.cy);
+    const d1 = await dotOf();
+    const x = (await page.locator("[data-id]").filter({ hasText: /^x$/ }).first().boundingBox())!;
+    await drag(page, { x: d1.x + d1.width / 2, y: d1.y + d1.height / 2 }, { x: x.x + x.width / 2, y: x.y + x.height / 2 });
+    let out = await code(page);
+    expect(out).toContain(String.raw`node[right] (x) {$x$}`);
+    expect(out).toMatch(/ of x\] \(eq\)/);
+    // P → the tip of the y axis (just below the "y" label)
+    const P = await nodeBox(page, "P");
+    await page.mouse.click(P.cx, P.cy);
+    const d2 = await dotOf();
+    const y = (await page.locator("[data-id]").filter({ hasText: /^y$/ }).first().boundingBox())!;
+    await drag(page, { x: d2.x + d2.width / 2, y: d2.y + d2.height / 2 }, { x: y.x + y.width / 2, y: y.y + y.height + 2 });
+    out = await code(page);
+    expect(out).toContain("(0,2.5) coordinate (tip)");
+    expect(out).toMatch(/of tip\] \(P\)/);
+    await expect(page.getByRole("status")).toContainText("Linked");
+  });
+
+  test("Connect touching wire ends, and Attach end to for a line", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+\draw (0,0) -- (2,0);
+\draw (4,0) -- (6,0);
+\draw[->] (0,1.5) -- (2.6,1.5);
+\node[draw, minimum width=2cm] (R) at (3,0) {R};
+\node[draw] (B) at (3,1.5) {B};
+\end{tikzpicture}
+`);
+    const r = await nodeBox(page, "R");
+    await page.mouse.click(r.cx, r.cy, { button: "right" });
+    await page.getByRole("menuitem", { name: "Connect 2 touching wire ends" }).click();
+    let out = await code(page);
+    expect(out).toContain(String.raw`\draw (0,0) -- (R.west);`);
+    expect(out).toContain(String.raw`\draw (R.east) -- (6,0);`);
+    // the arrow: right-click its shaft, attach its end to B
+    const bb = await nodeBox(page, "B");
+    await page.mouse.click(bb.x - 60, bb.cy, { button: "right" });
+    await page.getByRole("menuitem", { name: /^Attach end to/ }).hover();
+    await page.getByRole("menuitem", { name: "B", exact: true }).click();
+    out = await code(page);
+    expect(out).toContain(String.raw`\draw[->] (0,1.5) -- (B.west);`);
+    expect(out.indexOf("(B) at")).toBeLessThan(out.indexOf("(B.west)"));
+  });
+
   test("free body: right-click the weight label, detach the arrow, drag it away", async ({ page }) => {
     await page.goto("/editor?template=free-body");
     await expect(page.locator(".cm-content")).toBeVisible();

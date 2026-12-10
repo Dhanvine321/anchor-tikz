@@ -221,3 +221,70 @@ export function cmdsToSvg(cmds: PathCmd[], f: (p: Pt) => Pt = (p) => p): string 
     })
     .join("");
 }
+
+/**
+ * `decorations.pathmorphing` snake / zigzag: whole periods of the wave along
+ * the path, then a straight remainder (as PGF does). Each subpath (after an M)
+ * is decorated on its own. Returns the input unchanged for other decorations.
+ */
+export function morphPath(cmds: PathCmd[], kind: string, amplitude: number, segment: number): PathCmd[] {
+  if ((kind !== "snake" && kind !== "zigzag") || segment <= 0.5) return cmds;
+  const out: PathCmd[] = [];
+  let poly: Pt[] = [];
+  let start: Pt | null = null;
+  const flush = () => {
+    if (poly.length >= 2) out.push(...waveAlong(poly, kind, amplitude, segment));
+    else if (poly.length === 1) out.push({ op: "M", p: poly[0] });
+    poly = [];
+  };
+  for (const c of cmds) {
+    if (c.op === "M") {
+      flush();
+      poly = [c.p];
+      start = c.p;
+    } else if (c.op === "L") poly.push(c.p);
+    else if (c.op === "C") {
+      const p0 = poly[poly.length - 1] ?? c.p;
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16;
+        const u = 1 - t;
+        poly.push({
+          x: u * u * u * p0.x + 3 * u * u * t * c.c1.x + 3 * u * t * t * c.c2.x + t * t * t * c.p.x,
+          y: u * u * u * p0.y + 3 * u * u * t * c.c1.y + 3 * u * t * t * c.c2.y + t * t * t * c.p.y,
+        });
+      }
+    } else if (c.op === "Z" && start) poly.push(start);
+  }
+  flush();
+  return out;
+}
+
+function waveAlong(poly: Pt[], kind: string, amp: number, seg: number): PathCmd[] {
+  const cum = [0];
+  for (let i = 1; i < poly.length; i++) cum.push(cum[i - 1] + Math.hypot(poly[i].x - poly[i - 1].x, poly[i].y - poly[i - 1].y));
+  const total = cum[cum.length - 1];
+  const waveLen = Math.floor(total / seg) * seg;
+  const at = (s: number): { p: Pt; n: Pt } => {
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < s) i++;
+    const a = poly[i - 1];
+    const b = poly[i];
+    const len = cum[i] - cum[i - 1] || 1;
+    const t = Math.min(1, Math.max(0, (s - cum[i - 1]) / len));
+    const dx = (b.x - a.x) / len;
+    const dy = (b.y - a.y) / len;
+    return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, n: { x: -dy, y: dx } };
+  };
+  const out: PathCmd[] = [{ op: "M", p: poly[0] }];
+  const steps = kind === "zigzag" ? 4 : 16; // zigzag: corners at quarter periods
+  const ds = seg / steps;
+  for (let s = ds; s <= waveLen + 1e-6; s += ds) {
+    const phase = (s % seg) / seg;
+    const off = kind === "zigzag" ? (phase < 0.25 ? 4 * phase : phase < 0.75 ? 2 - 4 * phase : 4 * phase - 4) : Math.sin(2 * Math.PI * phase);
+    const { p, n } = at(s);
+    out.push({ op: "L", p: { x: p.x + n.x * amp * off, y: p.y + n.y * amp * off } });
+  }
+  // Straight remainder along the original path.
+  for (let i = 1; i < poly.length; i++) if (cum[i] > waveLen + 1e-6) out.push({ op: "L", p: poly[i] });
+  return out;
+}

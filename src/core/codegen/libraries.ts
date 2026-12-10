@@ -27,7 +27,6 @@ export function requiredLibraries(d: Diagram, source: string): string[] {
     if (k === "on grid" || k === "node distance") {
       /* positioning keys but harmless without the library */
     }
-    if (k === "decorate" || k === "decoration") libs.add("decorations.pathreplacing");
     if (k === "pattern") libs.add("patterns");
     if (k === "shadow" || k === "drop shadow") libs.add("shadows");
     if (k === "matrix" || k === "matrix of nodes") libs.add("matrix");
@@ -36,7 +35,13 @@ export function requiredLibraries(d: Diagram, source: string): string[] {
   if (/\(\s*\$/.test(source) || /\$\s*\)/.test(source)) libs.add("calc");
   if (/\\begin\{pgfonlayer\}|on background layer/.test(source)) libs.add("backgrounds");
   if (/\bfit\s*=/.test(source)) libs.add("fit");
-  if (/\bdecorate\b/.test(source)) libs.add("decorations.pathreplacing");
+  if (/\bdecorat(e|ion)\b/.test(source)) {
+    // snake, zigzag & co. live in pathmorphing; brace & co. in pathreplacing.
+    const morph = /\b(snake|zigzag|coil|bumps|saw|random steps|bent)\b/.test(source);
+    const replace = /\b(brace|border|waves|expanding waves|ticks)\b/.test(source);
+    if (morph) libs.add("decorations.pathmorphing");
+    if (replace || !morph) libs.add("decorations.pathreplacing");
+  }
   return [...libs].sort();
 }
 

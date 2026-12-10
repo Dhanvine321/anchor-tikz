@@ -27,7 +27,8 @@ export const SHORTCUTS: [string, string][] = [
   ["Ctrl G", "Group as scope"],
   ["] / [", "Bring to front / send to back"],
   ["Ctrl ] / Ctrl [", "Larger / smaller text"],
-  ["Right-click", "Object menu: text size, detach / reattach wires, delete"],
+  ["Drag a link dot", "Select a node, then drag one of its side dots onto another object or line end to link them"],
+  ["Right-click", "Object menu: text size, Detach a relationship, Attach to another object, delete"],
   ["?", "Show shortcuts"],
 ];
 

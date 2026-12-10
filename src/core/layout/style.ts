@@ -55,6 +55,9 @@ export interface RenderStyle {
   onGrid: boolean;
   labels: string[];
   double: boolean;
+  /** `decorate` + `decoration={snake|zigzag, amplitude=…, segment length=…}` (lengths in pt). */
+  decorate?: boolean;
+  decoration?: { kind: string; amplitude: number; segment: number };
   /** `>=Stealth` — what `>` in arrow specs means. */
   defaultTip?: TipSpec;
   transform: { shiftX: number; shiftY: number; scale: number; xUnit: number; yUnit: number; rotate: number };
@@ -254,6 +257,7 @@ export function applyOptions(st: RenderStyle, opts: OptionEntry[], env: StyleEnv
       else if (SHAPES.has(k)) st.shape = k;
       else if (k === "on grid") st.onGrid = true;
       else if (k === "double") st.double = true;
+      else if (k === "decorate") st.decorate = true;
       else if (DIR_WORDS.has(k)) st.placeDir = k;
       else if (k === "midway" || k === "sloped" || k === "auto" || k === "swap" || k === "near start" || k === "near end") {
         /* placement handled by lowering */
@@ -271,6 +275,19 @@ export function applyOptions(st: RenderStyle, opts: OptionEntry[], env: StyleEnv
       continue;
     }
     switch (k) {
+      case "decoration": {
+        // `decoration=snake` or `decoration={zigzag, amplitude=1mm, segment length=4mm}`
+        const parts = stripBraces(v).split(",").map((x) => x.trim());
+        const dec = { ...(st.decoration ?? { kind: "", amplitude: 2.5, segment: 10 }) };
+        for (const part of parts) {
+          const [pk, pv] = part.split("=").map((x) => x.trim());
+          if (pv === undefined) dec.kind = pk;
+          else if (pk === "amplitude") dec.amplitude = lenPt(pv) ?? dec.amplitude;
+          else if (pk === "segment length") dec.segment = lenPt(pv) ?? dec.segment;
+        }
+        st.decoration = dec;
+        break;
+      }
       case "draw": {
         if (v === "none") st.draw = false;
         else {
