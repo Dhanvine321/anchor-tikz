@@ -43,7 +43,7 @@ function Mlp() {
   const xs = [40, 93, 146, 199];
   const ys = sizes.map((n) => Array.from({ length: n }, (_, i) => 75 + (i - (n - 1) / 2) * 27));
   return (
-    <svg viewBox="0 0 240 150" className="size-full">
+    <svg viewBox="0 0 240 150" className="size-full" aria-hidden>
       {ys.slice(0, -1).flatMap((col, l) =>
         col.flatMap((y1, i) =>
           ys[l + 1].map((y2, j) => (
@@ -96,7 +96,7 @@ function Cuboid({ x, y, w, h, d, label }: { x: number; y: number; w: number; h: 
 
 function Cnn() {
   return (
-    <svg viewBox="0 0 240 150" className="size-full">
+    <svg viewBox="0 0 240 150" className="size-full" aria-hidden>
       <Cuboid x={16} y={34} w={10} h={74} d={70} label="32×32×3" />
       <Line x1={72} y1={78} x2={92} y2={78} />
       <Cuboid x={96} y={50} w={18} h={52} d={50} label="16×16×32" />
@@ -119,7 +119,7 @@ function Transformer() {
   const w = 112;
   const h = 16;
   return (
-    <svg viewBox="0 0 240 150" className="size-full">
+    <svg viewBox="0 0 240 150" className="size-full" aria-hidden>
       <rect x={58} y={18} width={164} height={114} rx={6} fill="none" stroke="var(--ink-2)" strokeWidth={0.9} strokeDasharray="3 3" />
       <text x={50} y={78} textAnchor="end" fontSize={10} style={serif} fill={ink}>
         N×
@@ -148,7 +148,7 @@ function Transformer() {
 
 function Flowchart() {
   return (
-    <svg viewBox="0 0 240 150" className="size-full" style={sans}>
+    <svg viewBox="0 0 240 150" className="size-full" aria-hidden style={sans}>
       <rect x={20} y={14} width={64} height={22} rx={11} fill="var(--paper)" stroke={ink} strokeWidth={1.1} />
       <text x={52} y={28.5} textAnchor="middle" fontSize={9} fill={ink}>Start</text>
       <Line x1={52} y1={36} x2={52} y2={52} />
@@ -175,7 +175,7 @@ function Commutative() {
     </text>
   );
   return (
-    <svg viewBox="0 0 240 150" className="size-full">
+    <svg viewBox="0 0 240 150" className="size-full" aria-hidden>
       {t(70, 34, "A")}
       {t(170, 34, "B")}
       {t(70, 128, "C")}
@@ -198,7 +198,7 @@ function FreeBody() {
   // Matches the template: a block on a rough floor (30px = 1cm), forces from its anchors.
   const hatch = [-72, -60, -48, -36, -24, -12, 12, 24, 36, 48, 60, 72];
   return (
-    <svg viewBox="0 0 240 150" className="size-full">
+    <svg viewBox="0 0 240 150" className="size-full" aria-hidden>
       <path d="M45 88 H195" stroke={ink} strokeWidth={1.3} />
       {hatch.map((dx) => (
         <path key={dx} d={`M${120 + dx} 88 l-6 7.5`} stroke={ink} strokeWidth={0.8} />
@@ -229,7 +229,7 @@ const THUMBS: Record<string, { svg: ReactNode; caption: string }> = {
 
 export function TemplatesStrip() {
   return (
-    <section id="templates" aria-labelledby="templates-title" className="scroll-mt-16 border-t border-rule">
+    <section id="templates" aria-labelledby="templates-title" className="scroll-mt-16">
       <div className="mx-auto max-w-6xl px-4 pt-20 sm:px-6 sm:pt-28">
         <SectionHeading
           id="templates-title"
@@ -237,7 +237,7 @@ export function TemplatesStrip() {
           eyebrow="Templates"
           title={
             <>
-              Start from a figure that&rsquo;s <em className="italic">already</em> clean.
+              Start from a figure that&rsquo;s <span className="text-accent-ink">already</span> clean.
             </>
           }
           lede="Every template is plain, commented TikZ you can read and drag. The MLP also has a form for its layer sizes and spacing that you can reopen later."
@@ -253,13 +253,13 @@ export function TemplatesStrip() {
               >
                 <div className="paper-grid relative aspect-[8/5] border-b border-rule p-2" role="img" aria-label={`${t.title} template preview`}>
                   {THUMBS[t.id]?.svg}
-                  <span className="absolute top-2.5 left-3 font-mono text-[10px] text-ink-2">T{i + 1}</span>
+                  <span className="absolute top-2.5 left-3 font-mono text-xs text-ink-2">T{i + 1}</span>
                 </div>
                 <div className="flex items-start justify-between gap-3 p-4">
                   <div>
                     <h3 className="font-medium text-ink">{t.title}</h3>
                     <p className="mt-0.5 text-[13px] text-ink-2">{THUMBS[t.id]?.caption}</p>
-                    <p className="mt-2 font-mono text-[11px] text-ink-2">?template={t.id}</p>
+                    <p className="mt-2 font-mono text-xs text-ink-2">?template={t.id}</p>
                   </div>
                   <ArrowUpRight
                     className="mt-0.5 size-4 shrink-0 text-ink-2 transition-[color,transform] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent-ink"
@@ -273,7 +273,7 @@ export function TemplatesStrip() {
             <span>
               + RNN, autoencoder, attention map, tree, state machine, Venn, ray diagram…
               <br />
-              <span className="mt-2 inline-block font-mono text-[11px]">templates are just .tikz files</span>
+              <span className="mt-2 inline-block font-mono text-xs">templates are just .tikz files</span>
             </span>
           </li>
         </ul>

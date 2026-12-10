@@ -14,9 +14,9 @@ Anchor is a free, open-source visual editor for TikZ diagrams. You draw and drag
 
 ## Problem
 
-Other editors save where things are. When the figure changes, you fix every number by hand. Anchor keeps why they're there, so the figure still works after you edit it.
+Most visual TikZ editors save a snapshot of where things happened to be. Every box becomes a pair of numbers, and every arrow ends at a point in space instead of at a node. It looks fine until the figure has to change: a reviewer asks for another layer, a label gets longer, the journal narrows its columns. Then everything next to the change needs fixing by hand, arrows point at empty space, and the code you open is a wall of coordinates that nobody can read, including you in three months.
 
-Most visual TikZ editors save a snapshot of where things happened to be. Every box becomes a pair of numbers, and every arrow ends at a point in space instead of at a node. It looks fine until the figure has to change: a reviewer asks for another layer, a label gets longer, the journal narrows its columns. Then everything next to the change needs fixing by hand, arrows point at empty space, and the code you open is a wall of coordinates that nobody can read, including you in three months. The editor was supposed to save you from fiddling with numbers, and it
+Anchor saves why each object is where it is, so the figure still works after you edit it.
 
 ## Features
 

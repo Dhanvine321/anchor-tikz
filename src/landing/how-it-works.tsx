@@ -11,13 +11,13 @@ const STEPS = [
   },
   {
     title: "Arrange with anchors",
-    body: "Snap to a.east, align, distribute. Anchor writes down the relationship, so the code stays meaningful.",
+    body: "Snap to a.east, align, distribute. Anchor writes each move down as a relationship.",
     code: "\\node[block, right=of enc] (dec) {Decoder};",
   },
   {
-    title: "Copy into Overleaf",
-    body: "Copy the snippet, or copy it with the exact \\usetikzlibrary lines it needs. Nothing to install.",
-    code: "\\usetikzlibrary{positioning}",
+    title: "Copy into your document",
+    body: "Paste the picture where the figure goes. Anchor also gives you the \\usepackage{tikz} and \\usetikzlibrary lines for your preamble, so nothing is missing.",
+    code: "\\usepackage{tikz}\n\\usetikzlibrary{positioning}",
   },
 ];
 
@@ -29,7 +29,7 @@ function Connector({ n }: { n: number }) {
       <div className="flex h-14 flex-col items-center lg:hidden">
         <span className="h-px w-3 bg-current" />
         <span className="w-px flex-1 bg-current" />
-        <span className="my-1 font-mono text-[10px] text-accent-ink">
+        <span className="my-1 font-mono text-xs text-accent-ink">
           {n}→{n + 1}
         </span>
         <span className="w-px flex-1 bg-current" />
@@ -39,7 +39,7 @@ function Connector({ n }: { n: number }) {
       <div className="hidden w-full items-center lg:flex">
         <span className="h-3 w-px bg-current" />
         <span className="h-px flex-1 bg-current" />
-        <span className="mx-1.5 font-mono text-[10px] text-accent-ink">
+        <span className="mx-1.5 font-mono text-xs text-accent-ink">
           {n}→{n + 1}
         </span>
         <span className="h-px flex-1 bg-current" />
@@ -51,7 +51,7 @@ function Connector({ n }: { n: number }) {
 
 export function HowItWorks() {
   return (
-    <section id="how" aria-labelledby="how-title" className="scroll-mt-16 border-t border-rule">
+    <section id="how" aria-labelledby="how-title" className="scroll-mt-16">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
         <SectionHeading
           id="how-title"
@@ -59,7 +59,7 @@ export function HowItWorks() {
           eyebrow="How it works"
           title={
             <>
-              Three steps, <em className="italic">no</em> coordinates.
+              From canvas to <span className="text-accent-ink">Overleaf</span>.
             </>
           }
         />

@@ -78,7 +78,7 @@ export function Problem() {
   const linesAnchor = ANCHOR_VERSION.split("\n").length;
 
   return (
-    <section id="problem" aria-labelledby="problem-title" className="border-t border-rule">
+    <section id="problem" aria-labelledby="problem-title">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
         <SectionHeading
           id="problem-title"
@@ -86,10 +86,10 @@ export function Problem() {
           eyebrow="The problem"
           title={
             <>
-              Same diagram. <em className="italic">Very</em> different files.
+              Same diagram. <span className="text-accent-ink">Very</span> different files.
             </>
           }
-          lede="Most visual editors export a snapshot of where things happened to be. Anchor records why they're there: what's next to what, which anchor an arrow leaves from, which style a block shares. Let the code make the argument."
+          lede="Most visual editors export a snapshot of where things happened to be. Anchor records why they're there: what's next to what, which anchor an arrow leaves from, which style a block shares."
         />
 
         <Reveal className="mx-auto mb-10 max-w-3xl rounded-lg border border-rule bg-paper px-4 py-6 sm:px-8">
@@ -101,7 +101,7 @@ export function Problem() {
             title="A small neural-network diagram: x, Linear, ReLU, Linear, y-hat in a row, with the loss below y-hat and the target y to its left."
           />
           <p className="mt-4 text-center font-serif text-[0.95rem] text-ink-2 italic">
-            <span className="mr-2 font-mono text-[11px] tracking-wide text-muted not-italic uppercase">Fig. 2</span>
+            <span className="mr-2 font-mono text-xs text-muted not-italic">Fig. 2</span>
             Both files below compile to exactly this.
           </p>
         </Reveal>
@@ -111,8 +111,10 @@ export function Problem() {
             <div className="h-full overflow-hidden rounded-lg border border-rule bg-code-bg">
               <div className="flex items-center justify-between border-b border-rule bg-paper-2 px-4 py-2.5">
                 <h3 className="text-sm font-medium text-ink-2">Other editors</h3>
-                <span className="font-mono text-[11px] text-ink-2">
-                  {linesOther} lines · <span className="text-accent-ink">{magicOther} numbers</span>
+                <span className="flex items-center gap-2 font-mono text-xs text-ink-2">
+                  <span>{linesOther} lines</span>
+                  <span className="h-3 w-px bg-rule" aria-hidden />
+                  <span className="text-accent-ink">{magicOther} numbers</span>
                 </span>
               </div>
               <pre className="max-h-[26rem] overflow-auto py-3 font-mono text-[11px] leading-[1.75] text-ink-2">
@@ -132,8 +134,10 @@ export function Problem() {
                   <span className="size-1.5 rounded-full bg-accent" aria-hidden />
                   Anchor
                 </h3>
-                <span className="font-mono text-[11px] text-ink-2">
-                  {linesAnchor} lines · <span className="text-accent-ink">0 coordinates</span>
+                <span className="flex items-center gap-2 font-mono text-xs text-ink-2">
+                  <span>{linesAnchor} lines</span>
+                  <span className="h-3 w-px bg-rule" aria-hidden />
+                  <span className="text-accent-ink">0 coordinates</span>
                 </span>
               </div>
               <pre className="max-h-[26rem] overflow-auto py-3 font-mono text-[11px] leading-[1.75]">

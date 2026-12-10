@@ -302,16 +302,16 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
       className="hero-editor relative overflow-hidden rounded-xl border border-rule bg-paper shadow-[0_1px_0_var(--rule),0_24px_60px_-32px_rgb(20_33_61/0.35)]"
     >
       {/* Window chrome */}
-      <div className="flex h-10 items-center justify-between gap-3 border-b border-rule bg-paper-2 px-3 font-mono text-[11px] text-ink-2">
+      <div className="flex h-10 items-center justify-between gap-3 border-b border-rule bg-paper-2 px-3 font-mono text-xs text-ink-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="size-1.5 rounded-full bg-accent" aria-hidden />
           <span className="truncate text-ink-2">figure-2.tex</span>
-          <span className="hidden sm:inline">· patch mode</span>
+          <span className="hidden border-l border-rule pl-2 sm:inline">patch mode</span>
         </div>
         <button
           type="button"
           onClick={reset}
-          className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-ink-2 hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          className="relative inline-flex items-center gap-1.5 rounded px-2 py-1 text-ink-2 after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
         >
           <RotateCcw className="size-3" aria-hidden /> Reset
         </button>
@@ -378,7 +378,7 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
           </div>
           <p
             className={cn(
-              "pointer-events-none absolute top-2.5 left-3 font-mono text-[10.5px] text-muted transition-opacity duration-500",
+              "pointer-events-none absolute top-2.5 left-3 font-mono text-xs text-muted transition-opacity duration-500",
               touched && "opacity-0",
             )}
             aria-hidden
@@ -426,7 +426,7 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
       </div>
 
       {/* Status bar */}
-      <div className="flex h-8 items-center justify-between gap-3 border-t border-rule bg-paper-2 px-3 font-mono text-[10.5px] text-ink-2">
+      <div className="flex h-8 items-center justify-between gap-3 border-t border-rule bg-paper-2 px-3 font-mono text-xs text-ink-2">
         <span className="flex items-center gap-1.5">
           <span className="text-accent-ink" aria-hidden>
             ✓
@@ -439,7 +439,7 @@ export function MiniEditor({ labels }: { labels: Record<string, string> }) {
               patch: <span className="text-accent-ink">{changedChars}</span> char{changedChars === 1 ? "" : "s"} changed
             </>
           ) : (
-            "0 coordinates · 3 relationships"
+            "0 coordinates, 3 relationships"
           )}
         </span>
       </div>

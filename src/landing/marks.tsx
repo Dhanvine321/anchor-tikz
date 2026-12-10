@@ -52,7 +52,7 @@ export function SectionHeading({
 }) {
   return (
     <div className={cn("mb-10 sm:mb-14", className)}>
-      <div className="mb-5 flex items-center gap-3 font-mono text-[11px] tracking-[0.08em] text-muted uppercase">
+      <div className="mb-5 flex items-center gap-3 font-mono text-xs text-muted">
         <span className="text-accent-ink">§{num}</span>
         <span>{eyebrow}</span>
         <span className="h-px flex-1 bg-rule" aria-hidden />
@@ -69,7 +69,7 @@ export function SectionHeading({
 /** A horizontal dimension line |←label→| that stretches to its container. */
 export function DimLine({ label, className }: { label: string; className?: string }) {
   return (
-    <div className={cn("flex items-center gap-2 font-mono text-[10.5px] text-muted", className)} aria-hidden>
+    <div className={cn("flex items-center gap-2 font-mono text-xs text-muted", className)} aria-hidden>
       <span className="h-3 w-px bg-current" />
       <span className="relative h-px flex-1 bg-current">
         <span className="absolute top-1/2 left-0 size-1.5 -translate-y-1/2 rotate-45 border-b border-l border-current" />

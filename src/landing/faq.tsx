@@ -32,7 +32,7 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
 
 export function Faq() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className="scroll-mt-16 border-t border-rule">
+    <section id="faq" aria-labelledby="faq-title" className="scroll-mt-16">
       <div className="mx-auto grid max-w-6xl gap-12 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[0.9fr_1.1fr]">
         <div>
           <SectionHeading
@@ -41,7 +41,7 @@ export function Faq() {
             eyebrow="Open source"
             title={
               <>
-                Free, open, and <em className="italic">yours</em>.
+                MIT-licensed, <span className="text-accent-ink">no accounts</span>.
               </>
             }
             lede="Anchor is MIT-licensed and built in the open. Templates are plain .tikz files, so adding the diagram your field needs is a pull request away."

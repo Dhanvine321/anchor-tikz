@@ -12,7 +12,7 @@ const LINKS = [
 
 export function Nav() {
   return (
-    <header className="sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-md supports-[backdrop-filter]:bg-paper/75">
+    <header className="sticky top-0 z-40 border-b border-rule bg-paper">
       <nav aria-label="Main" className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
         <Link href="/" className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent" aria-label="Anchor home">
           <Logo />
@@ -48,10 +48,10 @@ export function Nav() {
           <ThemeToggle />
           <Link
             href="/editor"
-            className="group ml-1 inline-flex h-9 items-center gap-1.5 rounded-md bg-ink px-3.5 text-sm font-medium text-paper transition-colors hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="group ml-1 inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-ink px-3 sm:px-3.5 text-sm font-medium text-paper transition-colors hover:bg-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Start creating
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
+            <ArrowRight className="hidden size-3.5 transition-transform group-hover:translate-x-0.5 sm:block" aria-hidden />
           </Link>
         </div>
       </nav>

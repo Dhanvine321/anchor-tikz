@@ -199,7 +199,7 @@ const FEATURES: Array<{ title: string; body: ReactNode; ill: ReactNode; badge?: 
     body: (
       <>
         Named nodes, <code className="font-mono text-[0.85em]">right=of</code> placement and anchors. The TikZ a
-        careful human writes, not a coordinate dump.
+        careful human would write.
       </>
     ),
     ill: <IllSemantic />,
@@ -226,7 +226,7 @@ const FEATURES: Array<{ title: string; body: ReactNode; ill: ReactNode; badge?: 
   },
   {
     title: "Templates",
-    body: "Neural networks first (MLP, CNN, Transformer, RNN), plus flowcharts, commutative diagrams and physics. Parametric and re-editable.",
+    body: "Neural networks (MLP, CNN, Transformer, RNN), flowcharts, commutative diagrams and physics. The MLP regenerates from a form.",
     ill: <IllTemplates />,
   },
   {
@@ -239,7 +239,7 @@ const FEATURES: Array<{ title: string; body: ReactNode; ill: ReactNode; badge?: 
 
 export function Features() {
   return (
-    <section id="features" aria-labelledby="features-title" className="scroll-mt-16 border-t border-rule">
+    <section id="features" aria-labelledby="features-title" className="scroll-mt-16">
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
         <SectionHeading
           id="features-title"
@@ -247,7 +247,7 @@ export function Features() {
           eyebrow="Features"
           title={
             <>
-              A canvas that thinks in <em className="italic">relationships</em>.
+              Every drag edits a <span className="text-accent-ink">relationship</span>.
             </>
           }
           lede="Everything you do on the canvas is written down the way you'd say it: next to, below, aligned with, the same style as."
@@ -258,14 +258,14 @@ export function Features() {
               <Reveal delay={(i % 3) * 0.06} className="flex h-full flex-col">
                 {/* Phones: a shorter figure; sm+ keeps the 5:3 figure. */}
                 <div className="paper-grid relative h-40 border-b border-rule bg-paper-2/40 sm:h-auto sm:aspect-[5/3]">
-                  <span className="absolute top-3 left-3.5 font-mono text-[10.5px] text-ink-2">Fig. 3{"abcdef"[i]}</span>
+                  <span className="absolute top-3 left-3.5 font-mono text-xs text-ink-2">Fig. 3{"abcdef"[i]}</span>
                   {f.ill}
                 </div>
                 <div className="flex flex-1 flex-col p-4 sm:p-6">
                   <h3 className="flex flex-wrap items-center gap-2 text-[1.05rem] font-semibold text-ink">
                     {f.title}
                     {f.badge && (
-                      <span className="rounded-full border border-accent-ink/40 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-normal text-accent-ink">
+                      <span className="rounded-full border border-accent-ink/40 bg-accent-soft px-2 py-0.5 font-mono text-xs font-normal text-accent-ink">
                         {f.badge}
                       </span>
                     )}
