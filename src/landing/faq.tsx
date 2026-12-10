@@ -33,11 +33,11 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
 export function Faq() {
   return (
     <section id="faq" aria-labelledby="faq-title" className="scroll-mt-16">
-      <div className="mx-auto grid max-w-6xl gap-12 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-[0.9fr_1.1fr]">
+      <div className="mx-auto grid max-w-6xl gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.9fr_1.1fr]">
         <div>
           <SectionHeading
             id="faq-title"
-            num={5}
+            num={6}
             eyebrow="Open source"
             title={
               <>

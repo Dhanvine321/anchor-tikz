@@ -3,6 +3,7 @@ import "@/landing/landing.css";
 import { Nav } from "@/landing/nav";
 import { Hero } from "@/landing/hero/hero";
 import { Problem } from "@/landing/problem";
+import { Audience } from "@/landing/audience";
 import { Features } from "@/landing/features";
 import { TemplatesStrip } from "@/landing/templates-strip";
 import { HowItWorks } from "@/landing/how-it-works";
@@ -24,6 +25,7 @@ export default function Home() {
       <main id="main">
         <Hero />
         <Problem />
+        <Audience />
         <Features />
         <TemplatesStrip />
         <HowItWorks />

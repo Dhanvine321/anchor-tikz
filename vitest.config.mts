@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "tests/**/*.test.ts"],
     environment: "node",
+    // Node 26: the default pools load a second copy of vitest and every suite fails at describe().
+    pool: "vmThreads",
   },
 });

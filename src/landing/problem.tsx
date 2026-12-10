@@ -79,7 +79,7 @@ export function Problem() {
 
   return (
     <section id="problem" aria-labelledby="problem-title">
-      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
         <SectionHeading
           id="problem-title"
           num={1}

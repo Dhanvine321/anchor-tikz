@@ -240,10 +240,10 @@ const FEATURES: Array<{ title: string; body: ReactNode; ill: ReactNode; badge?: 
 export function Features() {
   return (
     <section id="features" aria-labelledby="features-title" className="scroll-mt-16">
-      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
         <SectionHeading
           id="features-title"
-          num={2}
+          num={3}
           eyebrow="Features"
           title={
             <>

@@ -230,10 +230,10 @@ const THUMBS: Record<string, { svg: ReactNode; caption: string }> = {
 export function TemplatesStrip() {
   return (
     <section id="templates" aria-labelledby="templates-title" className="scroll-mt-16">
-      <div className="mx-auto max-w-6xl px-4 pt-20 sm:px-6 sm:pt-28">
+      <div className="mx-auto max-w-6xl px-4 pt-14 sm:px-6 sm:pt-20">
         <SectionHeading
           id="templates-title"
-          num={3}
+          num={4}
           eyebrow="Templates"
           title={
             <>

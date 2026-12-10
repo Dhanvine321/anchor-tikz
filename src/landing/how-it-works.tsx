@@ -52,10 +52,10 @@ function Connector({ n }: { n: number }) {
 export function HowItWorks() {
   return (
     <section id="how" aria-labelledby="how-title" className="scroll-mt-16">
-      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
         <SectionHeading
           id="how-title"
-          num={4}
+          num={5}
           eyebrow="How it works"
           title={
             <>
