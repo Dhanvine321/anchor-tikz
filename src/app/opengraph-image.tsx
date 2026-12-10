@@ -54,9 +54,15 @@ export default function OpengraphImage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <svg width="52" height="52" viewBox="0 0 24 24">
-            <rect x="5.5" y="7.5" width="13" height="9" rx="1.5" fill="none" stroke={INK} strokeWidth="1.5" />
-            <circle cx="18.5" cy="12" r="2.6" fill={ACCENT} stroke={PAPER} strokeWidth="1.2" />
+          <svg width="56" height="56" viewBox="0 0 120 120">
+            <g fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="60" y1="29" x2="60" y2="100" />
+              <line x1="43" y1="45" x2="77" y2="45" />
+              <path d="M21 68 C 22 98, 98 98, 99 68" />
+              <path d="M13 77 L21 67 L29 77" />
+              <path d="M91 77 L99 67 L107 77" />
+            </g>
+            <circle cx="60" cy="19" r="8" fill="none" stroke={ACCENT} strokeWidth="6" />
           </svg>
           <div style={{ fontSize: 40, letterSpacing: -1 }}>Anchor</div>
           <div style={{ marginLeft: "auto", fontSize: 22, color: INK2 }}>free · open source · MIT</div>

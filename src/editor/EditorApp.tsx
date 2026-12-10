@@ -34,6 +34,7 @@ import {
 import { cleanEdits } from "@/core/codegen/clean";
 import { Button, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Tab, TabList, TabPanel, Tabs, Tip, TooltipProvider } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AnchorMark } from "@/components/anchor-mark";
 import { cn } from "@/lib/cn";
 import { Canvas } from "./canvas/Canvas";
 import { CodePane } from "./code/CodePane";
@@ -310,11 +311,10 @@ function TopBar() {
     s.notify("Cleaned: named nodes, relative placement, shared styles. Undo to compare.");
   };
   return (
-    <header className="flex h-11 shrink-0 items-center gap-1 border-b border-rule bg-paper px-2">
+    // On phones the toolbar is wider than the screen: it scrolls sideways instead of squashing its buttons.
+    <header className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-rule bg-paper px-2 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden">
       <Link href="/" className="mr-1 flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-ink/5" aria-label="Anchor home">
-        <span className="relative inline-block size-3 rounded-full border-[1.5px] border-ink">
-          <span className="absolute inset-[2.5px] rounded-full bg-accent" />
-        </span>
+        <AnchorMark className="size-5 text-ink" />
         <span className="hidden font-serif text-lg leading-none sm:inline">Anchor</span>
       </Link>
       <input

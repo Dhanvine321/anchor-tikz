@@ -15,7 +15,7 @@ export function Nav() {
     <header className="sticky top-0 z-40 border-b border-rule bg-paper">
       <nav aria-label="Main" className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
         <Link href="/" className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent" aria-label="Anchor home">
-          <Logo />
+          <Logo compact />
         </Link>
         <ul className="ml-6 hidden items-center gap-1 md:flex">
           {LINKS.map((l) => (

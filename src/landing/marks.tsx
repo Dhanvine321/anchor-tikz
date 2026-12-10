@@ -1,22 +1,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { AnchorMark } from "@/components/anchor-mark";
 
-/** The Anchor glyph: a node outline with its `east` anchor marked, on a crosshair. */
-export function LogoGlyph({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={cn("size-6", className)} aria-hidden>
-      <path d="M2 12h3M19 12h3M12 2v3M12 19v3" stroke="currentColor" strokeWidth="1" opacity="0.45" />
-      <rect x="5.5" y="7.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="18.5" cy="12" r="2.6" className="fill-accent" stroke="var(--paper)" strokeWidth="1.2" />
-    </svg>
-  );
-}
-
-export function Logo({ className }: { className?: string }) {
+/** Mark plus wordmark. `compact` drops the wordmark on the narrowest phones (under 360px). */
+export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <span className={cn("inline-flex items-center gap-2 text-ink", className)}>
-      <LogoGlyph />
-      <span className="font-serif text-[1.45rem] leading-none tracking-tight">Anchor</span>
+      <AnchorMark className="size-7" />
+      <span className={cn("font-serif text-[1.45rem] leading-none tracking-tight", compact && "hidden min-[360px]:inline")}>Anchor</span>
     </span>
   );
 }

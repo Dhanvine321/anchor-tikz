@@ -1,14 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
   <style>
-    .ink { stroke: #14213d; }
-    .bg { fill: #f7f5ef; }
-    @media (prefers-color-scheme: dark) {
-      .ink { stroke: #ebe8df; }
-      .bg { fill: #0c1322; }
-    }
+    .bg{fill:#f7f5ef}.ink{stroke:#14213d}
+    @media (prefers-color-scheme: dark){.bg{fill:#0c1322}.ink{stroke:#ebe8df}}
   </style>
-  <rect class="bg" width="32" height="32" rx="7"/>
-  <path class="ink" d="M3 16h2.5M26.5 16H29M16 3v3M16 26v3" stroke-width="1.2" opacity=".5"/>
-  <rect class="ink" x="7" y="10" width="17" height="12" rx="2" fill="none" stroke-width="2.2"/>
-  <circle cx="24" cy="16" r="3.6" fill="#e4572e" stroke="#f7f5ef" stroke-width="1.4"/>
+  <rect class="bg" width="120" height="120" rx="26"/>
+  <g class="ink" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><line x1="60" y1="29" x2="60" y2="100"/><line x1="43" y1="45" x2="77" y2="45"/><path d="M21 68 C 22 98, 98 98, 99 68"/><path d="M13 77 L21 67 L29 77"/><path d="M91 77 L99 67 L107 77"/></g>
+  <circle cx="60" cy="19" r="8" fill="none" stroke="#e4572e" stroke-width="6"/>
 </svg>

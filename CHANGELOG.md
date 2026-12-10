@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0
+
+- **New logo**: an anchor mark, used on the landing page, in the editor header, as the browser tab icon (with a dark-mode version), the home-screen icon and the link preview image. On phones narrower than 360px the nav shows just the mark.
+- **Who it's for**: a new landing section for students, researchers and people who already write TikZ, with the kinds of figures Anchor handles.
+- Landing redesign: upright accent-coloured headings, a hero that fits one screen, larger labels, no dividers between sections and less space between them.
+- **How it works** now says where the `\usepackage{tikz}` and `\usetikzlibrary` lines go.
+- Editor on phones: the toolbar scrolls sideways instead of squashing its buttons, so Share, Settings and the theme toggle can be reached.
+- Installable as an app (web manifest with 192px and 512px icons).
+- Unit tests run on Node 26 again.
+
 ## v0.2.2
 
 - **Link dots**: select a node and drag one of its side dots onto any other object or line end to link them. The node stays where it is.
