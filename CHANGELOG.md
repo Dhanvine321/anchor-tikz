@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.3
+
+- `\ifnum … \else … \fi` and `\ifodd` inside `\foreach` loops are evaluated, so only the branch TeX would take is drawn. A k-fold grid that marks the diagonal with `\ifnum\r=\c` now shows one Validation cell per row instead of Training everywhere.
+
 ## v0.3.2
 
 - Node labels accept `\(…\)` and `\[…\]` for math, as well as `$…$`. `\[…\]` is drawn in display style.

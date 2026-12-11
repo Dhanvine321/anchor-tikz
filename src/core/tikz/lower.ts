@@ -401,7 +401,7 @@ class Lowerer {
       const subst: Record<string, string> = {};
       st.vars.forEach((v, k) => (subst[v] = vals[k] ?? vals[vals.length - 1] ?? ""));
       if (st.count) subst[st.count.name] = String(st.count.from + iter);
-      const text = substituteVars(bodyText, subst);
+      const text = resolveConditionals(substituteVars(bodyText, subst));
       const sub = parse(text);
       const pic = sub.pictures[0];
       this.lowerStatements(pic.body, {
@@ -904,6 +904,49 @@ function splitTop(text: string, sep: string): string[] {
 /** Replaces `\x` (not followed by a letter) with its value. */
 export function substituteVars(text: string, vars: Record<string, string>): string {
   return text.replace(/\\([A-Za-z]+)(?![A-Za-z])/g, (m, name: string) => (name in vars ? vars[name] : m));
+}
+
+/**
+ * Evaluates `\ifnum a<op>b … \else … \fi` and `\ifodd n … \fi` once loop variables have been
+ * substituted, keeping only the branch TeX would take. Nested conditionals are resolved
+ * innermost first. A condition that isn't plain integers is left untouched.
+ */
+export function resolveConditionals(text: string): string {
+  for (let guard = 0; guard < 1000; guard++) {
+    const re = /\\(ifnum|ifodd|else|fi)(?![A-Za-z])/g;
+    const open: Array<{ kind: string; at: number; condEnd: number; elseAt: number; elseEnd: number }> = [];
+    let replaced = false;
+    for (let m = re.exec(text); m; m = re.exec(text)) {
+      const kind = m[1];
+      if (kind === "ifnum" || kind === "ifodd") {
+        open.push({ kind, at: m.index, condEnd: m.index + m[0].length, elseAt: -1, elseEnd: -1 });
+      } else if (kind === "else") {
+        const top = open[open.length - 1];
+        if (top && top.elseAt < 0) {
+          top.elseAt = m.index;
+          top.elseEnd = m.index + m[0].length;
+        }
+      } else {
+        const top = open.pop();
+        if (!top) continue;
+        const rest = text.slice(top.condEnd);
+        const cond =
+          top.kind === "ifnum" ? /^\s*([+-]?\d+)\s*([<=>])\s*([+-]?\d+)/.exec(rest) : /^\s*([+-]?\d+)/.exec(rest);
+        if (!cond) return text;
+        const a = Number(cond[1]);
+        const truth =
+          top.kind === "ifodd" ? Math.abs(a) % 2 === 1 : cond[2] === "=" ? a === Number(cond[3]) : cond[2] === "<" ? a < Number(cond[3]) : a > Number(cond[3]);
+        const bodyFrom = top.condEnd + cond[0].length;
+        const thenEnd = top.elseAt >= 0 ? top.elseAt : m.index;
+        const branch = truth ? text.slice(bodyFrom, thenEnd) : top.elseAt >= 0 ? text.slice(top.elseEnd, m.index) : "";
+        text = text.slice(0, top.at) + branch + text.slice(m.index + m[0].length);
+        replaced = true;
+        break;
+      }
+    }
+    if (!replaced) return text;
+  }
+  return text;
 }
 
 export type { OptionEntrySyntax };
