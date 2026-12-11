@@ -49,16 +49,21 @@ function lineToTex(line: string, st: LabelStyle): string {
   return parts.join("");
 }
 
-/** Splits on top-level `\\` (not inside braces). */
-function splitLines(text: string): string[] {
+/**
+ * Splits on top-level `\\` (not inside braces or `$…$`). Inside math, `\\` is a row break
+ * of an environment such as `cases` or `aligned`, which KaTeX handles itself.
+ */
+export function splitLines(text: string): string[] {
   const lines: string[] = [];
   let depth = 0;
+  let math = false;
   let start = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === "{") depth++;
     else if (c === "}") depth--;
-    else if (c === "\\" && text[i + 1] === "\\" && depth === 0) {
+    else if (c === "$") math = !math;
+    else if (c === "\\" && text[i + 1] === "\\" && depth === 0 && !math) {
       lines.push(text.slice(start, i));
       i++;
       start = i + 1;

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.1
+
+- Math in node labels that uses `\\` for row breaks (`cases`, `aligned`, matrices) now renders as math instead of being split into broken text lines.
+
 ## v0.3.0
 
 - **New logo**: an anchor mark, used on the landing page, in the editor header, as the browser tab icon (with a dark-mode version), the home-screen icon and the link preview image. On phones narrower than 360px the nav shows just the mark.
