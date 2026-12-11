@@ -18,6 +18,21 @@ describe("node label lines", () => {
     expect(lines).toHaveLength(2);
   });
 
+  it("treats \\( \\) and \\[ \\] as math, the same as $ $", () => {
+    const dollar = labelHtml(String.raw`Hidden $h_1$`, plain);
+    const paren = labelHtml(String.raw`Hidden \(h_1\)`, plain);
+    expect(paren).toBe(dollar);
+    const display = labelHtml(String.raw`\[\sum_k a_k\]`, plain);
+    expect(display).not.toContain("katex-error");
+    expect(display).not.toContain("\\[");
+  });
+
+  it("keeps \\\\ inside \\( \\) math on one label line", () => {
+    const text = String.raw`\(\begin{cases} a \\ b \end{cases}\)`;
+    expect(splitLines(text)).toEqual([text]);
+    expect(splitLines(String.raw`Out \\ \(x\)`)).toHaveLength(2);
+  });
+
   it("renders a cases label as math, without KaTeX errors", () => {
     const html = labelHtml(String.raw`$\hat{y} = \begin{cases} \sum v_k\,a_k & \text{\footnotesize regression} \\ \operatorname{softmax}(z) & \text{\footnotesize classification} \end{cases}$`, plain);
     expect(html).not.toContain("katex-error");

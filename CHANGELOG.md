@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.2
+
+- Node labels accept `\(…\)` and `\[…\]` for math, as well as `$…$`. `\[…\]` is drawn in display style.
+
 ## v0.3.1
 
 - Math in node labels that uses `\\` for row breaks (`cases`, `aligned`, matrices) now renders as math instead of being split into broken text lines.

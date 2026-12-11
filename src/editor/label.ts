@@ -1,5 +1,5 @@
 /**
- * TikZ node text → KaTeX HTML. Text outside `$…$` is wrapped in `\text{}`,
+ * TikZ node text → KaTeX HTML. Text outside `$…$` / `\(…\)` / `\[…\]` is wrapped in `\text{}`,
  * math is passed through; `\\` splits lines. KaTeX runs with trust:false and
  * never emits raw HTML from user input (SPEC §8 security).
  */
@@ -34,12 +34,17 @@ function lineToTex(line: string, st: LabelStyle): string {
       i += 2;
       continue;
     }
-    if (c === "$") {
+    // Math: $…$, \(…\) or \[…\] (the last is drawn in display style).
+    const open = c === "$" ? "$" : c === "\\" && (line[i + 1] === "(" || line[i + 1] === "[") ? line.slice(i, i + 2) : "";
+    if (open) {
       flushText();
-      const end = line.indexOf("$", i + 1);
-      const math = end < 0 ? line.slice(i + 1) : line.slice(i + 1, end);
+      const close = open === "$" ? "$" : open === "\\(" ? "\\)" : "\\]";
+      const from = i + open.length;
+      const end = line.indexOf(close, from);
+      let math = end < 0 ? line.slice(from) : line.slice(from, end);
+      if (open === "\\[") math = `\\displaystyle ${math}`;
       parts.push(st.bold ? `\\boldsymbol{${math}}` : `{${math}}`);
-      i = end < 0 ? line.length : end + 1;
+      i = end < 0 ? line.length : end + close.length;
       continue;
     }
     buf += c;
@@ -50,7 +55,7 @@ function lineToTex(line: string, st: LabelStyle): string {
 }
 
 /**
- * Splits on top-level `\\` (not inside braces or `$…$`). Inside math, `\\` is a row break
+ * Splits on top-level `\\` (not inside braces or math: `$…$`, `\(…\)`, `\[…\]`). Inside math, `\\` is a row break
  * of an environment such as `cases` or `aligned`, which KaTeX handles itself.
  */
 export function splitLines(text: string): string[] {
@@ -63,7 +68,13 @@ export function splitLines(text: string): string[] {
     if (c === "{") depth++;
     else if (c === "}") depth--;
     else if (c === "$") math = !math;
-    else if (c === "\\" && text[i + 1] === "\\" && depth === 0 && !math) {
+    else if (c === "\\" && (text[i + 1] === "(" || text[i + 1] === "[")) {
+      math = true;
+      i++;
+    } else if (c === "\\" && (text[i + 1] === ")" || text[i + 1] === "]")) {
+      math = false;
+      i++;
+    } else if (c === "\\" && text[i + 1] === "\\" && depth === 0 && !math) {
       lines.push(text.slice(start, i));
       i++;
       start = i + 1;
