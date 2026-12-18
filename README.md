@@ -14,14 +14,13 @@
 <p>
   <a href="https://tikz-ui.vercel.app"><strong>Try it</strong></a> ·
   <a href="https://tikz-ui.vercel.app/#templates">Templates</a> ·
-  <a href="https://github.com/Dhanvine321/tikz-ui/issues/new/choose">Report a bug</a>
+  <a href="https://github.com/Dhanvine321/anchor-tikz/issues/new/choose">Report a bug</a>
 </p>
 
 <p>
-  <a href="https://github.com/Dhanvine321/tikz-ui/actions/workflows/ci.yml"><img src="https://github.com/Dhanvine321/tikz-ui/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/Dhanvine321/tikz-ui/tags"><img src="https://img.shields.io/github/v/tag/Dhanvine321/tikz-ui?label=version&color=e4572e" alt="Latest version"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Dhanvine321/tikz-ui?color=14213d" alt="MIT licence"></a>
-  <a href="https://github.com/Dhanvine321/tikz-ui/stargazers"><img src="https://img.shields.io/github/stars/Dhanvine321/tikz-ui?style=flat&color=14213d" alt="GitHub stars"></a>
+  <a href="https://github.com/Dhanvine321/anchor-tikz/actions/workflows/ci.yml"><img src="https://github.com/Dhanvine321/anchor-tikz/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Dhanvine321/anchor-tikz/tags"><img src="https://img.shields.io/github/v/tag/Dhanvine321/anchor-tikz?label=version&color=e4572e" alt="Latest version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Dhanvine321/anchor-tikz?color=14213d" alt="MIT licence"></a>
   <img src="https://img.shields.io/badge/runs%20in-your%20browser-14213d" alt="Runs in your browser">
 </p>
 
@@ -80,8 +79,8 @@ Open **[tikz-ui.vercel.app](https://tikz-ui.vercel.app)**. There's nothing to in
 To run it locally (Node.js 20.9 or later):
 
 ```bash
-git clone https://github.com/Dhanvine321/tikz-ui.git
-cd tikz-ui
+git clone https://github.com/Dhanvine321/anchor-tikz.git
+cd anchor-tikz
 npm install && npm run dev    # http://localhost:3000
 ```
 
