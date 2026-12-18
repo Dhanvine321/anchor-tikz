@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.3.4
+
+- **Align** keeps each node's position on the other axis. Aligning the left edges of two nodes that sit side by side no longer stacks one on top of the other; Anchor writes the real (possibly negative) distance, such as `above=-0.35cm of a.north west, anchor=south west`.
+
 ## v0.3.3
 
 - `\ifnum … \else … \fi` and `\ifodd` inside `\foreach` loops are evaluated, so only the branch TeX would take is drawn. A k-fold grid that marks the diagonal with `\ifnum\r=\c` now shows one Validation cell per row instead of Training everywhere.

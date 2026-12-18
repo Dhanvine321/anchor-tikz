@@ -496,7 +496,10 @@ export function align(doc: ParsedDoc, ids: Id[], mode: AlignMode): OpResult {
     const centred = onGrid && (mode === "middle" || mode === "center");
     const gapH = (a: typeof sn, b: typeof sn) => Math.abs(a.center.x - b.center.x) - (centred ? 0 : a.hw + a.outerSep + b.hw + b.outerSep);
     const gapV = (a: typeof sn, b: typeof sn) => Math.abs(a.center.y - b.center.y) - (centred ? 0 : a.hh + a.outerSep + b.hh + b.outerSep);
-    const fmtcm = (pt: number) => `${fmt(Math.max(pt, 0) / CM)}cm`;
+    // Signed: when the nodes overlap along the other axis (side by side, then "align left"),
+    // the border gap is negative. TikZ accepts negative distances, and clamping to 0 would move
+    // the node along the axis it should keep.
+    const fmtcm = (pt: number) => `${fmt(pt / CM)}cm`;
     if (horizontalAxis) {
       const dir = sn.center.x >= sr.center.x ? "right" : "left";
       const gap = fmtcm(gapH(sn, sr));
