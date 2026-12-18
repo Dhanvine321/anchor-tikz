@@ -89,7 +89,7 @@ export function Problem() {
               Same diagram. <span className="text-accent-ink">Very</span> different files.
             </>
           }
-          lede="Most visual editors export a snapshot of where things happened to be. Anchor records why they're there: what's next to what, which anchor an arrow leaves from, which style a block shares."
+          lede="Coordinates are a snapshot of where things happened to be. Anchor records why they're there: what's next to what, which anchor an arrow leaves from, which style a block shares."
         />
 
         <Reveal className="mx-auto mb-10 max-w-3xl rounded-lg border border-rule bg-paper px-4 py-6 sm:px-8">
@@ -110,7 +110,7 @@ export function Problem() {
           <Reveal className="min-w-0">
             <div className="h-full overflow-hidden rounded-lg border border-rule bg-code-bg">
               <div className="flex items-center justify-between border-b border-rule bg-paper-2 px-4 py-2.5">
-                <h3 className="text-sm font-medium text-ink-2">Other editors</h3>
+                <h3 className="text-sm font-medium text-ink-2">Absolute coordinates</h3>
                 <span className="flex items-center gap-2 font-mono text-xs text-ink-2">
                   <span>{linesOther} lines</span>
                   <span className="h-3 w-px bg-rule" aria-hidden />

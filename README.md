@@ -28,49 +28,47 @@
 
 </div>
 
-Drag a block and Anchor rewrites the relationship, not a coordinate:
+When a node is placed relative to another, dragging it rewrites the relationship, not a coordinate:
 
 ```latex
-% What other editors give you          % What Anchor gives you
+% Absolute coordinates                  % What Anchor writes
 \node at (3.17,1.42) {B};              \node[block, right=1.5cm of a] (b) {B};
 \draw[->] (1.8,1.42) -- (2.6,1.42);    \draw[->] (a) -- (b);
 ```
 
 Coordinates look fine until the figure has to change. A reviewer asks for another layer, a label gets longer, and every number next to it needs fixing by hand. Anchor keeps *why* each object is where it is, so the figure still works after you edit it.
 
+And if your thesis or problem set is due tomorrow and you've never written TikZ, you don't have to learn it line by line first. Draw the figure, paste the code into your document, and it stays readable if you come back to it later.
+
 ## Why Anchor
 
 - **Drag edits the relationship.** `right=1.5cm of a` becomes `2.1cm`, or `above right=… of a` if you move diagonally.
 - **Edges stick to nodes.** Arrows attach to anchors like `a.north east` and follow when things move.
 - **Paste the TikZ you already have.** Each edit is a minimal text patch, so your comments and formatting survive. Anything Anchor can't read yet is kept verbatim, never dropped.
-- **Make it clean.** One click turns coordinate soup into named nodes, `positioning` and shared `\tikzset` styles, with positions preserved exactly.
+- **Make it clean.** One click turns nodes placed at coordinates into named nodes, `positioning` and shared `\tikzset` styles, with positions preserved exactly.
 - **18 templates.** MLP, CNN, Transformer, RNN, flowchart, state machine, commutative diagrams, free-body diagram and more.
 - **Copy into Overleaf.** Anchor adds the `\usepackage{tikz}` and `\usetikzlibrary` lines your figure needs.
 
 <details>
 <summary><strong>All features</strong></summary>
 
-- Anchor snapping and alignment guides while you drag. Align and distribute write anchors and positioning, not coordinates.
+- Anchor snapping and alignment guides while you drag. Align writes anchors and positioning (`right=2cm of a.south east, anchor=south west`), not coordinates.
 - Link dots and "Attach to" build relationships between existing objects. Right-click to detach or reattach them.
 - Edit a `\tikzset` style once and every node using it updates.
 - The MLP template is parametric: change the layer sizes in a form and it regenerates.
-- `\foreach` loops (including `\ifnum` inside them), `calc` positions, decorations and math labels with KaTeX.
+- `\foreach` loops (including `\ifnum` inside them), `calc` positions, snake, zigzag and brace decorations, and math labels with KaTeX.
 - Export the `tikzpicture`, a standalone `.tex`, SVG or PNG.
 - Share links carry the whole diagram in the URL. Nothing is uploaded.
-- Optional AI with your own Anthropic or OpenAI key: turn a sketch, photo or description into TikZ. The key stays in your browser.
-- No accounts and no backend. Diagrams autosave in your browser.
+- Optional AI with your own Anthropic or OpenAI key: turn a sketch, photo or description into TikZ. The key is stored only in your browser and sent only to that provider.
+- No accounts. Diagrams autosave in your browser and are never uploaded.
 
 </details>
 
-## How it compares
+## Related projects
 
-| | Typical visual editors | AI generators | **Anchor** |
-|---|---|---|---|
-| Placement | `at (3.2,1.7)` | varies | `right=1.5cm of a` |
-| Edit existing TikZ | often flattens it | regenerate from scratch | minimal text patches |
-| Arrows | fixed endpoints | fixed endpoints | attached to node anchors |
-| Repeated options | copied inline | copied inline | shared `\tikzset` styles |
-| Unsupported code | dropped or rejected | rewritten | kept verbatim |
+- [TikZ Editor](https://tikz.dev/editor) (tikz.dev) is a WYSIWYG editor that parses your TikZ and edits the numbers in place, keeping relative placement you already wrote. Anchor's focus is writing that relative placement for you: drags that change direction, align, and "Make it clean".
+- [TikZiT](https://tikzit.github.io) is a desktop editor for graph-like diagrams, with nodes at grid coordinates and styles kept in a `.tikzstyles` file.
+- [quiver](https://q.uiver.app) draws commutative diagrams and exports tikz-cd.
 
 ## Quickstart
 
