@@ -11,7 +11,12 @@ npm test             # Vitest unit, corpus and template tests
 npm run lint
 npm run typecheck
 npm run build && npm start   # production build (for Lighthouse checks)
+npm run check        # lint + typecheck + unit tests (what CI runs)
+npm run test:e2e     # Playwright end-to-end tests
+npm run test:visual  # compare the renderer against real LaTeX output
 ```
+
+The visual suite uses committed reference SVGs, so it doesn't need TeX installed. To regenerate the references you need a TeX distribution with `latex` and `dvisvgm` (`npm run visual:refs`).
 
 Optional, if you have a TeX distribution (TeX Live or MiKTeX) with `pdflatex` on your `PATH`:
 

@@ -1,10 +1,35 @@
-# Anchor
+<div align="center">
 
-**Everything is relative. Your TikZ should be too.**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-mark-dark.svg">
+  <img src="docs/brand/logo-mark-light.svg" alt="" width="72" height="72">
+</picture>
 
-Anchor is a free, open-source visual editor for TikZ diagrams. You draw and drag on a canvas while the TikZ updates live beside it, or you edit the code and the canvas follows. Unlike other visual editors, Anchor writes *semantic* TikZ: named nodes, `positioning`-library placement, edges attached to anchors, and shared `\tikzset` styles. It's the code you'd write by hand and want to keep editing.
+<h1>Anchor</h1>
 
-![The Anchor editor: canvas on the left, live TikZ on the right](docs/editor.png)
+<p><strong>Everything is relative. Your TikZ should be too.</strong></p>
+
+<p>A free, open-source visual TikZ editor that writes the TikZ you'd write by hand.</p>
+
+<p>
+  <a href="https://tikz-ui.vercel.app"><strong>Try it</strong></a> ·
+  <a href="https://tikz-ui.vercel.app/#templates">Templates</a> ·
+  <a href="https://github.com/Dhanvine321/tikz-ui/issues/new/choose">Report a bug</a>
+</p>
+
+<p>
+  <a href="https://github.com/Dhanvine321/tikz-ui/actions/workflows/ci.yml"><img src="https://github.com/Dhanvine321/tikz-ui/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Dhanvine321/tikz-ui/tags"><img src="https://img.shields.io/github/v/tag/Dhanvine321/tikz-ui?label=version&color=e4572e" alt="Latest version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Dhanvine321/tikz-ui?color=14213d" alt="MIT licence"></a>
+  <a href="https://github.com/Dhanvine321/tikz-ui/stargazers"><img src="https://img.shields.io/github/stars/Dhanvine321/tikz-ui?style=flat&color=14213d" alt="GitHub stars"></a>
+  <img src="https://img.shields.io/badge/runs%20in-your%20browser-14213d" alt="Runs in your browser">
+</p>
+
+<img src="docs/demo.gif" alt="Dragging the Decoder block: the code changes right=1.5cm of enc to 2.8cm, then to above right=... of enc" width="100%">
+
+</div>
+
+Drag a block and Anchor rewrites the relationship, not a coordinate:
 
 ```latex
 % What other editors give you          % What Anchor gives you
@@ -12,26 +37,31 @@ Anchor is a free, open-source visual editor for TikZ diagrams. You draw and drag
 \draw[->] (1.8,1.42) -- (2.6,1.42);    \draw[->] (a) -- (b);
 ```
 
-## Problem
+Coordinates look fine until the figure has to change. A reviewer asks for another layer, a label gets longer, and every number next to it needs fixing by hand. Anchor keeps *why* each object is where it is, so the figure still works after you edit it.
 
-Most visual TikZ editors save a snapshot of where things happened to be. Every box becomes a pair of numbers, and every arrow ends at a point in space instead of at a node. It looks fine until the figure has to change: a reviewer asks for another layer, a label gets longer, the journal narrows its columns. Then everything next to the change needs fixing by hand, arrows point at empty space, and the code you open is a wall of coordinates that nobody can read, including you in three months.
+## Why Anchor
 
-Anchor saves why each object is where it is, so the figure still works after you edit it.
+- **Drag edits the relationship.** `right=1.5cm of a` becomes `2.1cm`, or `above right=… of a` if you move diagonally.
+- **Edges stick to nodes.** Arrows attach to anchors like `a.north east` and follow when things move.
+- **Paste the TikZ you already have.** Each edit is a minimal text patch, so your comments and formatting survive. Anything Anchor can't read yet is kept verbatim, never dropped.
+- **Make it clean.** One click turns coordinate soup into named nodes, `positioning` and shared `\tikzset` styles, with positions preserved exactly.
+- **18 templates.** MLP, CNN, Transformer, RNN, flowchart, state machine, commutative diagrams, free-body diagram and more.
+- **Copy into Overleaf.** Anchor adds the `\usepackage{tikz}` and `\usetikzlibrary` lines your figure needs.
 
-## Features
+<details>
+<summary><strong>All features</strong></summary>
 
-- **Relationship-aware dragging.** Dragging a node placed with `right=1.5cm of a` changes the distance to `2.1cm`. Crossing into another quadrant changes the direction (`above right=0.4cm and 2.1cm of a`). It never flattens your diagram into coordinates.
-- **Minimal patches.** Every canvas edit becomes the smallest possible text change, so your formatting, comments and statement order survive.
-- **Edges that stick.** Edges reference nodes and anchors (`a.north east`), so they follow nodes when you move them. Drag an endpoint onto another node to reconnect it.
-- **Anchor snapping and alignment.** While you drag, nearby anchors and alignment guides appear. Align and distribute commands write anchors and positioning, not coordinates.
-- **Edit your existing TikZ.** Paste a snippet or a whole `.tex` document. Anything Anchor doesn't understand yet is kept verbatim and marked as raw code. It is never dropped.
-- **Make it clean.** One click refactors messy absolute-coordinate TikZ into named nodes, relative placement and shared styles, with node positions preserved exactly.
-- **Shared styles.** Edit a `\tikzset` style once and every node using it updates.
-- **Templates.** 18 clean, commented starting points: MLP, CNN, Transformer block, RNN, autoencoder, attention map, flowchart, state machine, commutative diagrams, Venn diagram, free-body diagram, ray diagram, circuit and more. The MLP is parametric: change the layer sizes in a form and it regenerates.
-- **Export.** Copy the `tikzpicture`, copy it with the `\usepackage`/`\usetikzlibrary` lines it needs, download a standalone `.tex`, or download SVG/PNG.
-- **Share links.** The diagram is compressed into the URL itself. Nothing is uploaded.
-- **Optional AI, bring your own key.** Turn a sketch, photo or text description into TikZ, or explain and fix code. Your Anthropic or OpenAI key stays in your browser, and every result goes through Anchor's parser and "Make it clean".
-- **Private by default.** No accounts and no backend. Diagrams autosave in your browser.
+- Anchor snapping and alignment guides while you drag. Align and distribute write anchors and positioning, not coordinates.
+- Link dots and "Attach to" build relationships between existing objects. Right-click to detach or reattach them.
+- Edit a `\tikzset` style once and every node using it updates.
+- The MLP template is parametric: change the layer sizes in a form and it regenerates.
+- `\foreach` loops (including `\ifnum` inside them), `calc` positions, decorations and math labels with KaTeX.
+- Export the `tikzpicture`, a standalone `.tex`, SVG or PNG.
+- Share links carry the whole diagram in the URL. Nothing is uploaded.
+- Optional AI with your own Anthropic or OpenAI key: turn a sketch, photo or description into TikZ. The key stays in your browser.
+- No accounts and no backend. Diagrams autosave in your browser.
+
+</details>
 
 ## How it compares
 
@@ -43,67 +73,33 @@ Anchor saves why each object is where it is, so the figure still works after you
 | Repeated options | copied inline | copied inline | shared `\tikzset` styles |
 | Unsupported code | dropped or rejected | rewritten | kept verbatim |
 
-## Getting started
+## Quickstart
 
-Requires Node.js 20.9 or later.
+Open **[tikz-ui.vercel.app](https://tikz-ui.vercel.app)**. There's nothing to install and no sign-up.
 
-```bash
-npm install
-npm run dev          # http://localhost:3000
-```
-
-Production build:
+To run it locally (Node.js 20.9 or later):
 
 ```bash
-npm run build
-npm start
+git clone https://github.com/Dhanvine321/tikz-ui.git
+cd tikz-ui
+npm install && npm run dev    # http://localhost:3000
 ```
-
-Tests:
-
-```bash
-npm run check        # lint + typecheck + unit tests
-npm run test:e2e     # Playwright end-to-end tests
-npm run test:visual  # compare the renderer against real LaTeX output
-```
-
-The visual suite uses committed reference SVGs, so it doesn't need TeX installed. To regenerate the references you need a TeX distribution with `latex` and `dvisvgm` (`npm run visual:refs`).
 
 ## How it works
 
-The source text is the single stored truth. A fault-tolerant parser lowers it to a typed scene IR in which every object remembers the exact source range it came from. The layout engine resolves that IR into absolute geometry using TikZ's own rules: positioning, anchors, inner and outer sep, arrow tips. Canvas actions are operations that emit minimal `TextEdit`s against the source, after which everything is re-derived. Canvas and code edits share one undo history.
-
-```
-source ─► parse ─► IR (+ source ranges) ─► layout ─► scene ─► canvas
-   ▲                                                            │
-   └────────────── minimal text edits ◄── ops ◄─────────────────┘
-```
-
-More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The product spec is in [docs/SPEC.md](docs/SPEC.md).
-
-## Project layout
-
-```
-src/core/        parser, IR, layout, ops, codegen (no DOM, no React)
-src/editor/      the editor: canvas, code pane, panels, dialogs
-src/landing/     landing page
-src/ai/          optional AI providers and prompts
-src/templates/   template sources (.tikz + meta.json)
-tests/           unit, corpus, end-to-end and visual-regression tests
-```
+Your TikZ source is the single source of truth. Anchor parses it into a model that remembers where every object came from in the text, lays it out with TikZ's own rules, and turns each canvas action into the smallest possible text edit. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Roadmap
 
-- tikz-cd and CircuiTikZ modes
-- pgfplots support (an independent implementation)
-- Export to Typst / CeTZ from the same IR
-- Overleaf companion extension; VS Code and Obsidian plugins
-- Real-time collaboration
+- tikz-cd commutative diagrams, then the `automata` and `trees` libraries
+- CircuiTikZ and pgfplots
+- Export to Typst / CeTZ
+- Overleaf, VS Code and Obsidian integrations
 
 ## Contributing
 
-Bug reports with a minimal TikZ example are the most useful contribution. New templates are just a `.tikz` file plus `meta.json`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports with a minimal TikZ example help the most. New templates are just a `.tikz` file plus a `meta.json`. Setup, tests and conventions are in [CONTRIBUTING.md](CONTRIBUTING.md), and everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © Rameshkumar Dhanvine
