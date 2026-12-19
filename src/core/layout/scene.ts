@@ -11,7 +11,7 @@ export interface Pt {
   y: number;
 }
 
-export type ShapeKind = "rectangle" | "circle" | "ellipse" | "diamond" | "coordinate";
+export type ShapeKind = "rectangle" | "circle" | "ellipse" | "diamond" | "coordinate" | "trapezium";
 
 export interface SceneNode {
   kind: "node";
@@ -23,6 +23,8 @@ export interface SceneNode {
   /** Half extents of the drawn border (inner sep included, outer sep excluded). */
   hw: number;
   hh: number;
+  /** Trapezium: half width of its body and how far each side slants out at the bottom (negative: at the top). */
+  trapezium?: { w: number; left: number; right: number };
   outerSep: number;
   rotate: number;
   style: RenderStyle;

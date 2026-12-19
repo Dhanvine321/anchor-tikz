@@ -10,11 +10,11 @@ import type { AnchorRef, Id, IRPath, PointExpr } from "@/core/ir";
 import { anchorPoint, cmdsToSvg } from "@/core/layout/geometry";
 import { applyTransform, lengthPt } from "@/core/layout/layout";
 import type { Pt, SceneNode } from "@/core/layout/scene";
-import { addEdge, addNode, addPath, deleteItems, setNodeSize, setNodeText, setOption, type PathPoint } from "@/core/ops/edit";
+import { addEdge, addEdgeLabel, addNode, addPath, deleteItems, setNodeSize, setNodeText, setOption, type PathPoint } from "@/core/ops/edit";
 import { stepFontSize } from "../font";
 import { detachRelations, moveNodeLabel, reattachWires, relationsOf, translatePath, type DetachedEnd, type Relation } from "@/core/ops/connect";
-import { attachNode, attachPathEnd, connectTouching, displayName, linkCoordToAnchor, linkCoordToTarget, linkTargets, pathEndPoint, touchingCount, type LinkTarget } from "@/core/ops/link";
-import { makeRelative, moveCoord, moveLabel, moveNodes, reconnectEdge, suggestReanchor, suggestRelative, transformFor } from "@/core/ops/move";
+import { attachNode, attachPathEnd, connectTouching, displayName, linkCoordToAnchor, linkCoordToTarget, linkTargets, pathEndPoint, placeRelativeTo, touchingCount, type LinkTarget } from "@/core/ops/link";
+import { moveCoord, moveLabel, moveNodes, reconnectEdge, suggestReanchor, suggestRelative, transformFor } from "@/core/ops/move";
 import type { ParsedDoc } from "@/core/document";
 import type { CoordSyntax } from "@/core/tikz/syntax";
 import { fmt } from "@/core/tikz/units";
@@ -23,7 +23,8 @@ import { useEditor, type EditorState } from "../store";
 import { flip, NodeView, PathView } from "./render";
 import { CM, nearAnchors, snapCenter, type AnchorHit, type Guide } from "./snap";
 import { viewport } from "../viewport";
-import { callName, relationView } from "./relation";
+import { absoluteText, callName, relationView } from "./relation";
+import { edgesThrough } from "@/core/ops/overlap";
 
 type Drag =
   | { kind: "pan"; sx: number; sy: number; panX: number; panY: number }
@@ -548,7 +549,18 @@ export function Canvas() {
       const sn = after.scene.nodes.get(r.name);
       if (sn) {
         const s = suggestRelative(after, sn.center, new Set([r.name]), 0.02 * CM);
-        if (s) useEditor.getState().dispatch(makeRelative(after, r.name, s.target, { snap: true }), { origin: "canvas", tx, select: [r.name] });
+        if (s) {
+          const rel = placeRelativeTo(after, r.name, s.target, { snap: true });
+          if (Array.isArray(rel) && rel.length) useEditor.getState().dispatch(rel, { origin: "canvas", tx, select: [r.name] });
+        }
+      }
+      const now = useEditor.getState().doc;
+      const made = now.byId.get(r.name);
+      if (edgesThrough(now, r.name).length) {
+        useEditor.getState().notify("An arrow runs through the new box. Move the box, or drag the arrow's end.");
+      } else if (made?.type === "node" && made.placement.kind === "at" && !freeTipShown) {
+        freeTipShown = true;
+        useEditor.getState().notify("Placed at a coordinate, not tied to any box. Drag one of its dots onto another box to tie them.");
       }
       useEditor.getState().set({ editingLabel: r.name, tool: "select" });
       return;
@@ -580,6 +592,17 @@ export function Canvas() {
     const st = useEditor.getState();
     if (target?.dataset.id) {
       const it = st.doc.byId.get(target.dataset.id);
+      // An arrow: edit its label, or add one.
+      if (it?.type === "edge" && !it.readonly) {
+        const labelOf = (doc: ParsedDoc) => doc.diagram.items.find((x) => x.type === "node" && x.placement.kind === "onPath" && x.placement.owner === it.id);
+        let label = labelOf(st.doc);
+        if (!label) {
+          st.dispatch(addEdgeLabel(st.doc, it.id), { origin: "canvas" });
+          label = labelOf(useEditor.getState().doc);
+        }
+        if (label) useEditor.getState().set({ editingLabel: label.id, selection: [it.id] });
+        return;
+      }
       if (it?.type === "node" && !it.isCoordinate) {
         st.set({ editingLabel: it.id, selection: [it.id] });
         // If this node's editor was already open it isn't remounted, so focus it here.
@@ -611,6 +634,7 @@ export function Canvas() {
 
   // Relationship read-out while dragging a relatively-placed node.
   const relation = drag?.kind === "move" && drag.ids.length === 1 ? relationView(doc, drag.primary) : null;
+  const absolute = !relation && drag?.kind === "move" && drag.ids.length === 1 ? absoluteText(doc, drag.primary) : null;
   const toScreen = (p: Pt) => ({ x: p.x * zoom + view.panX, y: -p.y * zoom + view.panY });
 
   const gridSize = CM * zoom;
@@ -921,6 +945,11 @@ export function Canvas() {
           </Chip>
         </>
       )}
+      {absolute && (
+        <Chip x={toScreen(absolute.under).x} y={toScreen(absolute.under).y + 34}>
+          {absolute.text}
+        </Chip>
+      )}
       {drag?.kind === "rotate" && (
         <Chip x={drag.center.x * zoom + view.panX} y={-drag.center.y * zoom + view.panY - 18} mono>
           {`rotate=${drag.angle}`}
@@ -964,6 +993,9 @@ function Chip({ x, y, children, mono }: { x: number; y: number; children: React.
   );
 }
 
+/** The "placed at a coordinate" tip is shown once per session. */
+let freeTipShown = false;
+
 /**
  * Re-anchor suggestions that were dismissed or ignored (the chip went away
  * without a Yes): not offered again this session, so nudging doesn't nag.
@@ -990,7 +1022,7 @@ function HintChip({ hint }: { hint: NonNullable<EditorState["hint"]> }) {
     if (hint.kind === "reanchor") {
       const t = st.doc.scene.nodes.get(hint.target);
       if (t) st.run(attachNode(st.doc, hint.id, { kind: "node", id: hint.target, label: callName(st.doc, hint.target), at: t.center }), { ok: `Now placed relative to ${callName(st.doc, hint.target)}.` });
-    } else st.run(makeRelative(st.doc, hint.id, hint.target, { snap: st.snap }), { ok: "Now placed relative. Dragging keeps the relationship." });
+    } else st.run(placeRelativeTo(st.doc, hint.id, hint.target, { snap: st.snap }), { ok: "Now placed relative. Dragging keeps the relationship." });
     st.set({ hint: null });
   };
   return (

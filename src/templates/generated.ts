@@ -111,8 +111,7 @@ export const TEMPLATES: Record<string, TemplateRecord> = {
         "flowchart",
         "algorithm",
         "process"
-      ],
-      "notes": "The trapezium input shape is drawn as a rectangle on Anchor's canvas; it compiles as a trapezium."
+      ]
     },
     "source": "% Classic flowchart with a decision and a loop back.\n% Libraries: positioning, arrows.meta, shapes.geometric\n\\tikzset{\n  terminal/.style={draw, rounded corners=3mm, fill=red!15, minimum width=2.6cm, minimum height=0.8cm},\n  process/.style={draw, fill=blue!10, minimum width=2.6cm, minimum height=0.8cm},\n  decision/.style={draw, diamond, aspect=2, fill=green!15, inner sep=1pt},\n  io/.style={draw, trapezium, trapezium left angle=70, trapezium right angle=110, fill=orange!15, minimum height=0.8cm},\n  flow/.style={-{Stealth[length=2mm]}}\n}\n\\begin{tikzpicture}[node distance=0.9cm]\n  \\node[terminal] (start) {Start};\n  \\node[io, below=of start] (read) {Read data};\n  \\node[process, below=of read] (train) {Train model};\n  \\node[decision, below=of train] (good) {Loss $<\\varepsilon$?};\n  \\node[process, right=1.5cm of good] (tune) {Tune learning rate};\n  \\node[terminal, below=of good] (stop) {Stop};\n\n  \\draw[flow] (start) -- (read);\n  \\draw[flow] (read) -- (train);\n  \\draw[flow] (train) -- (good);\n  \\draw[flow] (good) -- node[right] {yes} (stop);\n  \\draw[flow] (good) -- node[above] {no} (tune);\n  \\draw[flow] (tune) |- (train);\n\\end{tikzpicture}\n"
   },

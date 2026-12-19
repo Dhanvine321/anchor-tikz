@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.7
+
+**Make it clean no longer loses code.**
+- Comments are kept: the ones above a statement stay above it, and one at the end of a line stays on that line.
+- Scopes, loops, `\tikzset` blocks inside the picture and anything kept as raw code stay exactly as written, indentation included. With raw code in the picture, nothing is reordered around it.
+- A `\tikzset` before the picture is left untouched, and one inside it stays inside. New shared styles go in the picture's own options.
+- No picture-wide `node distance` or `on grid` is added. A node lined up with another is written as `right=3cm of input, on grid` on that node only, so other code keeps its meaning.
+- A syntax error now names its line, an already clean picture says so, and a failure leaves the code unchanged.
+
+**Editor**
+- The "Place right of …?" chip rounds to 0.1cm with snapping on, uses the picture's `node distance` when it's that close (`right=of train`), and moves a statement when the target is written later in the code.
+- The Edge tool uses the picture's own edge style (`\draw[flow]`), and double-clicking an arrow adds a label.
+- Properties shows values a node gets from its styles, such as "orange!15 (from io)". Switching Corners away from the style's value writes `sharp corners` or `rounded corners`.
+- Trapeziums are drawn as trapeziums, matching TikZ's size, including how it scales up to a minimum height.
+- Style edits show "Enter to apply", and Esc undoes them. A style's use count includes objects that use it through another style.
+- A "Blank diagram" card starts the Templates dialog, and Clear works in one click (undo brings it back), with no browser popup.
+- The "blocks kept as raw code" footer opens a list giving each block's line and reason. Click one to see it in the code.
+- Dragging a node placed at a coordinate shows "at (3.5, -1.75) · not tied to any box", and the first box drawn in empty space explains how to tie it to another.
+- A new box that lands on an arrow gets a warning.
+- Snapping prefers the grid to lining up edges of different-sized boxes, so dragged nodes land on round coordinates.
+- Opening a diagram with a very long label no longer zooms out until the text is unreadable. The Fit button still fits everything.
+
 ## v0.3.6
 
 - **Re-anchor in one click.** Drop a relatively placed node so it lines up with a nearer node, and Anchor asks "Place below B instead?". Yes rewrites only the placement (`below=2cm of a` → `below=1cm of b`) as one undo step, and the node stays put. Nothing changes unless you click Yes, a dismissed or ignored suggestion isn't offered again, and a node that depends on this one is never offered.

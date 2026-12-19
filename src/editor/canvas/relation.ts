@@ -36,6 +36,20 @@ export function callName(doc: ParsedDoc, id: Id): string {
 const cm = (pt: number) => `${fmt(Math.round((Math.abs(pt) / CM) * 100) / 100)}cm`;
 const len = (l: Length | undefined, fallback: number) => (l ? (l.unit === "" ? `${fmt(l.value)}cm` : `${fmt(l.value)}${l.unit}`) : cm(fallback));
 
+/**
+ * For a node placed at a coordinate: "at (3.5, -1.75) · not tied to any box",
+ * so it's clear it won't follow anything. Null for other placements.
+ */
+export function absoluteText(doc: ParsedDoc, id: Id): { text: string; under: Pt } | null {
+  const it = doc.byId.get(id);
+  const sn = doc.scene.nodes.get(id);
+  if (it?.type !== "node" || it.placement.kind !== "at" || !sn) return null;
+  const p = it.placement.point;
+  if (p && p.kind !== "xy") return null;
+  const xy = p ? `(${fmt(p.x.value)}${p.x.unit}, ${fmt(p.y.value)}${p.y.unit})` : "(0, 0)";
+  return { text: `at ${xy} · not tied to any box`, under: { x: sn.center.x, y: sn.center.y - sn.hh - sn.outerSep } };
+}
+
 export function relationView(doc: ParsedDoc, id: Id): RelationView | null {
   const it = doc.byId.get(id);
   const sn = doc.scene.nodes.get(id);

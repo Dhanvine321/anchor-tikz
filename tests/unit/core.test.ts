@@ -125,13 +125,14 @@ describe("clean mode", () => {
 \end{tikzpicture}`;
   it("names nodes, extracts styles and infers positioning", () => {
     const out = apply(messy, cleanEdits(doc(messy)));
-    expect(out).toContain("block/.style={draw, fill=blue!10, minimum width=2cm}");
+    expect(out).toContain("\\begin{tikzpicture}[block/.style={draw, fill=blue!10, minimum width=2cm}]");
     expect(out).toContain("\\node[block] (input) {Input};");
-    expect(out).toContain("\\node[block, right=of input] (hidden) {Hidden};");
-    expect(out).toContain("\\node[block, right=of hidden] (output) {Output};");
-    expect(out).toContain(String.raw`\node[block, below=of hidden] (loss) {Loss};`);
-    expect(out).toContain("node distance=2cm and 3cm");
-    expect(out).toContain("on grid");
+    expect(out).toContain("\\node[block, right=3cm of input, on grid] (hidden) {Hidden};");
+    expect(out).toContain("\\node[block, right=3cm of hidden, on grid] (output) {Output};");
+    expect(out).toContain(String.raw`\node[block, below=2cm of hidden, on grid] (loss) {Loss};`);
+    // nothing picture-wide that would change other code
+    expect(out).not.toContain("node distance");
+    expect(out).not.toContain("\\tikzset");
   });
   it("preserves positions exactly", () => {
     const before = doc(messy);

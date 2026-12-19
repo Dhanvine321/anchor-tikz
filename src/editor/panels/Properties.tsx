@@ -30,11 +30,13 @@ import {
 } from "@/core/ops/edit";
 import { setEdgeLabel, setEdgeRoute } from "@/core/ops/edge";
 import { attachNode, linkTargets, type LinkTarget } from "@/core/ops/link";
+import { fromStyles } from "@/core/ops/inherited";
 import { fmt, PT_PER } from "@/core/tikz/units";
 import { Button, Field, Input, Select, Tip } from "@/components/ui";
 import { useEditor } from "../store";
 import { FONT_SIZES, FONT_STYLES, setFontSize, setFontStyle, sizeIndex, splitFont } from "../font";
 
+const SHAPE_KEYS = ["rectangle", "circle", "ellipse", "diamond", "trapezium"];
 const SWATCHES = ["none", "white", "blue!15", "red!15", "green!15", "yellow!30", "orange!25", "gray!20", "black!80"];
 
 function useCommit<T extends string>(value: T, commit: (v: string) => void) {
@@ -150,7 +152,24 @@ function NodeProps({ n }: { n: IRNode }) {
   const name = useCommit(n.name ?? "", (v) => run(renameNode(st().doc, n.id, v)));
   const text = useCommit(n.text, (v) => run(setNodeText(st().doc, n.id, v)));
   const keys = itemOptionKeys(n);
-  const shape = ["circle", "ellipse", "diamond", "rectangle"].find((k) => keys.includes(k) || optValue(n, "shape") === k) ?? (n.isCoordinate ? "coordinate" : "rectangle");
+  // Values the node's styles set, shown where the node doesn't set its own.
+  const inh = (k: string[]) => fromStyles(doc, n, k);
+  const inhShape = inh(SHAPE_KEYS);
+  const inhFill = inh(["fill"]);
+  const inhCorners = inh(["rounded corners", "sharp corners"]);
+  const inhW = inh(["minimum width", "minimum size"]);
+  const inhH = inh(["minimum height", "minimum size"]);
+  const inhD = inh(["minimum size", "minimum width"]);
+  const from = (i?: { value: string; style: string }) => (i ? `${i.value || "on"} (from ${i.style})` : undefined);
+  const shape = SHAPE_KEYS.find((k) => keys.includes(k) || optValue(n, "shape") === k) ?? inhShape?.key ?? (n.isCoordinate ? "coordinate" : "rectangle");
+  const ownCorners = keys.includes("rounded corners") ? "rounded" : keys.includes("sharp corners") ? "sharp" : null;
+  const styleCorners = inhCorners ? (inhCorners.key === "rounded corners" ? "rounded" : "sharp") : "sharp";
+  const corners = ownCorners ?? styleCorners;
+  const setCorners = (v: string) => {
+    // Back to what the style says: drop the node's own setting; otherwise override it.
+    if (v === styleCorners) run(setOption(st().doc, n.id, "rounded corners", null, ["sharp corners"]));
+    else run(setOption(st().doc, n.id, v === "rounded" ? "rounded corners" : "sharp corners", true, [v === "rounded" ? "sharp corners" : "rounded corners"]));
+  };
   const pl = n.placement;
   const isRel = pl.kind === "relative";
   // Any other node, nearest first. Unnamed ones get a name when picked; one written
@@ -244,7 +263,7 @@ function NodeProps({ n }: { n: IRNode }) {
             </Field>
           )}
           <Field label="Shape">
-            <Select ariaLabel="Shape" value={shape} options={["rectangle", "circle", "ellipse", "diamond"]} onChange={(v) => run(setExclusiveKey(st().doc, n.id, v === "rectangle" && !keys.includes("rectangle") ? null : v, ["rectangle", "circle", "ellipse", "diamond"]))} />
+            <Select ariaLabel="Shape" value={shape} options={SHAPE_KEYS.map((v) => ({ value: v, label: inhShape && v === inhShape.key && !keys.includes(v) ? `${v} (from ${inhShape.style})` : v }))} onChange={(v) => run(setExclusiveKey(st().doc, n.id, v === "rectangle" && !keys.includes("rectangle") ? null : v, SHAPE_KEYS))} />
           </Field>
           <Field label="Border">
             <div className="flex items-center gap-2">
@@ -254,27 +273,32 @@ function NodeProps({ n }: { n: IRNode }) {
           </Field>
           <Field label="Fill">
             <div className="space-y-1.5">
-              <Swatches value={optValue(n, "fill")} onPick={(v) => run(setOption(st().doc, n.id, "fill", v))} />
-              <Input {...fill} placeholder="e.g. blue!20" aria-label="Fill colour" />
+              <Swatches value={optValue(n, "fill") ?? inhFill?.value} onPick={(v) => run(setOption(st().doc, n.id, "fill", v))} />
+              <Input {...fill} placeholder={from(inhFill) ?? "e.g. blue!20"} aria-label="Fill colour" />
             </div>
           </Field>
           <Field label="Rotate" hint="degrees, anticlockwise; or drag the ring above a selected node">
             <Input {...rot} placeholder="0" aria-label="Rotate" />
           </Field>
           <Field label="Corners">
-            <Select ariaLabel="Corners" value={keys.includes("rounded corners") ? "rounded" : "sharp"} options={["sharp", "rounded"]} onChange={(v) => run(setOption(st().doc, n.id, "rounded corners", v === "rounded" ? true : null))} />
+            <Select
+              ariaLabel="Corners"
+              value={corners}
+              options={["sharp", "rounded"].map((v) => ({ value: v, label: inhCorners && v === styleCorners ? `${v} (from ${inhCorners.style})` : v }))}
+              onChange={setCorners}
+            />
           </Field>
           {shape === "circle" ? (
             <Field label="Diameter" hint="minimum size; switch shape to ellipse for separate width and height">
-              <Input {...minD} placeholder="—" aria-label="Minimum size" />
+              <Input {...minD} placeholder={from(inhD) ?? "—"} aria-label="Minimum size" />
             </Field>
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <Field label="Width">
-                <Input {...minW} placeholder="—" aria-label="Minimum width" />
+                <Input {...minW} placeholder={from(inhW) ?? "—"} aria-label="Minimum width" />
               </Field>
               <Field label="Height">
-                <Input {...minH} placeholder="—" aria-label="Minimum height" />
+                <Input {...minH} placeholder={from(inhH) ?? "—"} aria-label="Minimum height" />
               </Field>
             </div>
           )}

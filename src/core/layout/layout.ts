@@ -273,7 +273,7 @@ class Layouter {
 
   measureNode(st: RenderStyle, text: string, isCoordinate: boolean, explicitShape?: string) {
     const shapeName = isCoordinate ? "coordinate" : (explicitShape ?? st.shape ?? "rectangle");
-    const shape: ShapeKind = shapeName === "circle" || shapeName === "ellipse" || shapeName === "diamond" || shapeName === "coordinate" ? shapeName : "rectangle";
+    const shape: ShapeKind = shapeName === "circle" || shapeName === "ellipse" || shapeName === "diamond" || shapeName === "coordinate" || shapeName === "trapezium" ? shapeName : "rectangle";
     if (shape === "coordinate") return { shape, hw: 0, hh: 0, box: { width: 0, height: 0, depth: 0 } };
     const box = text.trim()
       ? this.measurer.measure(text, { fontSize: st.fontSize, bold: st.bold, italic: st.italic, family: st.family, textWidth: st.textWidth })
@@ -298,6 +298,22 @@ class Layouter {
       const r = w + h;
       hw = Math.max(r, st.minWidth / 2);
       hh = Math.max(r, st.minHeight / 2);
+    } else if (shape === "trapezium") {
+      // Sides slant out from the text box by height / tan(angle): at the bottom
+      // for angles under 90°, at the top over 90°. To reach a minimum height or
+      // width TikZ scales the whole shape, keeping its angles (its default).
+      const run = (deg: number) => (2 * h) / Math.tan((deg * Math.PI) / 180);
+      const left0 = run(st.trapeziumLeft ?? 60);
+      const right0 = run(st.trapeziumRight ?? 60);
+      const widest0 = 2 * w + Math.max(Math.max(left0, 0) + Math.max(right0, 0), Math.max(-left0, 0) + Math.max(-right0, 0));
+      const s = Math.max(1, h > 0 ? st.minHeight / (2 * h) : 1, widest0 > 0 ? st.minWidth / widest0 : 1);
+      hh = h * s;
+      const body = w * s;
+      const left = left0 * s;
+      const right = right0 * s;
+      // East/west anchors sit halfway along the slanted sides.
+      hw = body + (Math.abs(left) + Math.abs(right)) / 4;
+      return { shape, hw, hh, box: { ...box, width }, trapezium: { w: body, left, right } };
     }
     return { shape, hw, hh, box: { ...box, width } };
   }
@@ -315,6 +331,7 @@ class Layouter {
       shape: m.shape,
       hw: m.hw,
       hh: m.hh,
+      ...("trapezium" in m && m.trapezium ? { trapezium: m.trapezium } : {}),
       outerSep: m.shape === "coordinate" ? 0 : outerSep,
       rotate: st.rotate,
       style: st,

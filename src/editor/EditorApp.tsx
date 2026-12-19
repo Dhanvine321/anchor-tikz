@@ -32,6 +32,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { cleanEdits } from "@/core/codegen/clean";
+import { applyEdits } from "@/core/document";
 import { Button, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Tab, TabList, TabPanel, Tabs, Tip, TooltipProvider } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AnchorMark } from "@/components/anchor-mark";
@@ -46,10 +47,10 @@ import { Styles } from "./panels/Styles";
 import { clearProjects, listProjects, loadProject, newId, readPref, readShareHash, saveProject, shareUrl, writePref } from "./persist";
 import { useShortcuts } from "./shortcuts";
 import { useEditor, type Tool } from "./store";
-import { loadTemplate } from "./templates";
+import { BLANK, loadTemplate } from "./templates";
 import { fitView, zoomBy } from "./viewport";
 
-const EMPTY = "\\begin{tikzpicture}[node distance=1.5cm, >=Stealth]\n\\end{tikzpicture}\n";
+const EMPTY = BLANK;
 
 export const STARTER = String.raw`\tikzset{
   block/.style={draw, rounded corners=2pt, fill=blue!8, minimum width=2cm, minimum height=9mm},
@@ -119,7 +120,7 @@ export default function EditorApp() {
       }
       setReady(true);
       resolveDone();
-      requestAnimationFrame(() => fitView());
+      requestAnimationFrame(() => fitView(48, true));
     })();
   }, []);
 
@@ -135,7 +136,7 @@ export default function EditorApp() {
       const st = useEditor.getState();
       void saveProject({ id: st.projectId, name: st.projectName, source: st.source });
       st.notify(`Opened shared diagram "${shared.name}"`);
-      requestAnimationFrame(() => fitView());
+      requestAnimationFrame(() => fitView(48, true));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -302,13 +303,26 @@ function TopBar() {
   };
   const makeClean = () => {
     const s = st();
-    const errors = s.doc.diagram.diagnostics.filter((d) => d.severity === "error").length;
-    if (errors) {
-      s.notify(`Fix ${errors} syntax error${errors > 1 ? "s" : ""} first (see the Code tab).`, "error");
+    const errs = s.doc.diagram.diagnostics.filter((d) => d.severity === "error");
+    if (errs.length) {
+      const first = [...errs].sort((a, b) => a.from - b.from)[0];
+      const line = s.source.slice(0, first.from).split("\n").length;
+      s.notify(`Can't clean yet: fix the syntax error on line ${line} first (${first.message}).${errs.length > 1 ? ` ${errs.length - 1} more after it.` : ""}`, "error");
       return;
     }
-    s.dispatch(cleanEdits(s.doc), { origin: "command" });
-    s.notify("Cleaned: named nodes, relative placement, shared styles. Undo to compare.");
+    let edits;
+    try {
+      edits = cleanEdits(s.doc);
+    } catch {
+      s.notify("Couldn't clean this code. Nothing was changed.", "error");
+      return;
+    }
+    if (applyEdits(s.source, edits) === s.source) {
+      s.notify("Already clean: nothing to change.");
+      return;
+    }
+    s.dispatch(edits, { origin: "command" });
+    s.notify("Cleaned: named nodes, relative placement, shared styles. Comments and raw code kept. Undo to compare.");
   };
   return (
     // On phones the toolbar is wider than the screen: it scrolls sideways instead of squashing its buttons.
@@ -389,8 +403,10 @@ function TopBar() {
         <Button
           aria-label="Clear diagram"
           onClick={() => {
-            if (!confirm("Clear everything in this diagram? You can undo with Ctrl+Z.")) return;
+            // No confirm popup (some browsers and embedded views block it): clearing can be undone.
+            if (st().source === EMPTY) return;
             st().load(EMPTY, { name: st().projectName, id: st().projectId, keepHistory: true });
+            st().notify("Cleared. Undo with Ctrl+Z to bring it back.");
           }}
         >
           <Eraser className="size-4" />
@@ -465,9 +481,12 @@ function StatusBar() {
   const zoom = useEditor((s) => s.view.zoom);
   const snap = useEditor((s) => s.snap);
   const doc = useEditor((s) => s.doc);
-  const opaque = doc.diagram.items.filter((i) => i.type === "opaque").length;
+  const rawBlocks = doc.diagram.items.filter((i): i is Extract<typeof i, { type: "opaque" }> => i.type === "opaque");
+  const opaque = rawBlocks.length;
   const errors = doc.diagram.diagnostics.filter((d) => d.severity === "error").length;
   const loops = doc.diagram.foreachs.length;
+  const [showRaw, setShowRaw] = useState(false);
+  const lineOf = (pos: number) => doc.source.slice(0, pos).split("\n").length;
   const CM = 28.45274;
   return (
     <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-rule bg-paper px-3 font-mono text-[11px] text-muted" aria-label="Status">
@@ -482,8 +501,32 @@ function StatusBar() {
           ✕ {errors} syntax error{errors > 1 ? "s" : ""}
         </span>
       ) : opaque > 0 ? (
-        <span className="text-ink-2">
-          ⚠ {opaque} block{opaque > 1 ? "s" : ""} kept as raw code
+        <span className="relative">
+          <button className="rounded px-1 text-ink-2 hover:bg-ink/5 hover:text-ink" onClick={() => setShowRaw(!showRaw)} aria-expanded={showRaw}>
+            ⚠ {opaque} block{opaque > 1 ? "s" : ""} kept as raw code {showRaw ? "▾" : "▸"}
+          </button>
+          {showRaw && (
+            <div className="absolute bottom-7 right-0 z-30 w-[min(28rem,90vw)] rounded-md border border-rule bg-paper p-2 font-sans text-xs text-ink shadow-lg">
+              <p className="mb-1.5 text-[11px] text-muted">Anchor can&apos;t show or edit these on the canvas yet. They stay in your code exactly as written. Click one to see it in the code.</p>
+              <ul className="max-h-56 space-y-1 overflow-auto">
+                {rawBlocks.map((b) => (
+                  <li key={b.id}>
+                    <button
+                      className="w-full rounded px-1.5 py-1 text-left hover:bg-ink/5"
+                      onClick={() => {
+                        useEditor.getState().select([b.id]);
+                        setShowRaw(false);
+                      }}
+                    >
+                      <span className="font-mono text-[11px] text-muted">line {lineOf(b.src.stmt.from)} · </span>
+                      <span className="font-mono text-[11px]">{b.sourceText.replace(/\s+/g, " ").trim().slice(0, 48)}{b.sourceText.length > 48 ? "…" : ""}</span>
+                      <span className="block text-[11px] text-ink-2">{b.reason}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </span>
       ) : (
         <span className="text-ink-2">✓ Fully understood{loops ? ` · ${loops} loop${loops > 1 ? "s" : ""} (edit in code)` : ""}</span>

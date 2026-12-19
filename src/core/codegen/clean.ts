@@ -13,6 +13,7 @@
  *  5. Edges grouped by style into `\draw[opts] (a) edge (b) …;` blocks.
  */
 import type { ParsedDoc, TextEdit } from "../document";
+import type { Statement } from "../tikz/syntax";
 import type { Id, IREdge, IRNode, Item, OptionEntry, Route } from "../ir";
 import { anchorPoint } from "../layout/geometry";
 import { invert, OPPOSITE_ANCHOR } from "../layout/layout";
@@ -29,10 +30,58 @@ const DIRECTION_KEYS = new Set(["above", "below", "left", "right", "above left",
 const SHIFT_KEYS = new Set(["xshift", "yshift", "shift"]);
 const ROUTE_KEYS = new Set(["bend left", "bend right", "out", "in", "looseness"]);
 
-type Unit =
+/** Comments that belong to a statement: the lines above it and one at the end of its line. */
+interface Notes {
+  lead: string[];
+  trail?: string;
+}
+
+type Unit = (
   | { kind: "node"; node: IRNode }
-  | { kind: "verbatim"; text: string; from: number; scope?: Id }
-  | { kind: "edges"; edges: IREdge[]; labels: IRNode[] };
+  | { kind: "verbatim"; text: string; from: number }
+  | { kind: "edges"; edges: IREdge[]; labels: IRNode[] }
+) & { notes: Notes };
+
+/** True if `text` contains a TeX comment (an unescaped %). */
+export function hasComment(text: string): boolean {
+  return /(^|[^\\])%/.test(text);
+}
+
+/**
+ * Splits the whitespace/comments between two statements: a comment on the
+ * previous statement's line is its trailing comment, the other comment lines
+ * lead the next statement.
+ */
+function splitGap(gap: string, hasPrev: boolean): { trailPrev?: string; lead: string[] } {
+  let rest = gap;
+  let trailPrev: string | undefined;
+  if (hasPrev) {
+    const nl = gap.indexOf("\n");
+    const first = nl < 0 ? gap : gap.slice(0, nl);
+    if (first.trim().startsWith("%")) trailPrev = first.trim();
+    rest = nl < 0 ? "" : gap.slice(nl + 1);
+  }
+  const lead = rest
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("%"));
+  return { trailPrev, lead };
+}
+
+/**
+ * Verbatim text, re-indented as a whole: the indentation of its first line is
+ * replaced by `indent`, and every other line keeps its position relative to it.
+ */
+function reindent(src: string, from: number, text: string, indent: string): string[] {
+  const ls = src.lastIndexOf("\n", from - 1) + 1;
+  const lead = src.slice(ls, from);
+  const base = /^[ \t]*$/.test(lead) ? lead : "";
+  return text.split("\n").map((l, i) => {
+    if (i === 0) return indent + l;
+    if (!l.trim()) return "";
+    return indent + (base && l.startsWith(base) ? l.slice(base.length) : l.replace(/^[ \t]+/, (w) => w.slice(Math.min(w.length, base.length))));
+  });
+}
 
 interface Ctx {
   doc: ParsedDoc;
@@ -53,37 +102,43 @@ export function clean(doc: ParsedDoc): string {
   const src = doc.source;
   const ctx: Ctx = { doc, names: new Map(), styleDefs: [] };
 
-  /* 1. units */
+  /* 1. units: one per top-level statement, in source order, with its comments.
+   * Anything that isn't a plain node or a plain set of edges — scopes, loops,
+   * \tikzset, raw code, a statement with a comment inside — is kept verbatim. */
+  const pic = doc.tree.pictures[doc.pictureIndex];
+  const body: Statement[] = pic?.body ?? [];
   const units: Unit[] = [];
-  const seenStmt = new Set<number>();
-  const foreachRanges = d.foreachs.map((f) => f.src.stmt);
-  const inForeach = (from: number) => foreachRanges.find((r) => r.from <= from && from < r.to);
-  const byStmt = new Map<number, Item[]>();
-  for (const it of d.items) byStmt.set(it.src.stmt.from, [...(byStmt.get(it.src.stmt.from) ?? []), it]);
-
+  const itemsOf = new Map<Statement, Item[]>();
   for (const it of d.items) {
-    const k = it.src.stmt.from;
-    if (seenStmt.has(k)) continue;
-    const fr = inForeach(k);
-    if (fr) {
-      seenStmt.add(k);
-      if (!units.some((u) => u.kind === "verbatim" && u.from === fr.from)) units.push({ kind: "verbatim", text: src.slice(fr.from, fr.to), from: fr.from, scope: it.scope });
+    const s = body.find((b) => b.from <= it.src.stmt.from && it.src.stmt.from < Math.max(b.to, b.from + 1));
+    if (s) itemsOf.set(s, [...(itemsOf.get(s) ?? []), it]);
+  }
+  let prevEnd = pic ? pic.bodyStart : 0;
+  for (const s of body) {
+    const gap = splitGap(src.slice(prevEnd, s.from), units.length > 0);
+    if (gap.trailPrev) units[units.length - 1].notes.trail = gap.trailPrev;
+    prevEnd = s.to;
+    const notes: Notes = { lead: gap.lead };
+    const text = src.slice(s.from, s.to);
+    const group = itemsOf.get(s) ?? [];
+    const verbatim = (): Unit => ({ kind: "verbatim", text, from: s.from, notes });
+    if (s.kind !== "path" || !group.length || hasComment(text) || group.some((g) => g.scope)) {
+      units.push(verbatim());
       continue;
     }
-    const group = byStmt.get(k)!;
     const edges = group.filter((g): g is IREdge => g.type === "edge");
     const nodes = group.filter((g): g is IRNode => g.type === "node");
     const labelsOnEdges = nodes.filter((n) => n.placement.kind === "onPath" && edges.some((e) => e.id === (n.placement as { owner: Id }).owner));
     const otherNodes = nodes.filter((n) => !labelsOnEdges.includes(n));
-    seenStmt.add(k);
-    if (edges.length && otherNodes.length === 0 && edges.every((e) => !e.readonly)) {
-      units.push({ kind: "edges", edges, labels: labelsOnEdges });
-    } else if (group.length === 1 && it.type === "node" && it.src.standalone && !it.readonly) {
-      units.push({ kind: "node", node: it });
-    } else {
-      units.push({ kind: "verbatim", text: src.slice(it.src.stmt.from, it.src.stmt.to), from: k, scope: it.scope });
-    }
+    const only = group[0];
+    if (edges.length && otherNodes.length === 0 && edges.every((e) => !e.readonly)) units.push({ kind: "edges", edges, labels: labelsOnEdges, notes });
+    else if (group.length === 1 && only.type === "node" && only.src.standalone && !only.readonly) units.push({ kind: "node", node: only, notes });
+    else units.push(verbatim());
   }
+  // Comments after the last statement.
+  const tailGap = splitGap(src.slice(prevEnd, pic ? pic.bodyEnd : src.length), units.length > 0);
+  if (tailGap.trailPrev) units[units.length - 1].notes.trail = tailGap.trailPrev;
+  const tail = tailGap.lead;
   const hasVerbatim = units.some((u) => u.kind === "verbatim");
 
   /* 2. names */
@@ -158,7 +213,6 @@ export function clean(doc: ParsedDoc): string {
 
   /* 4. placement */
   const emitted: { id: Id; sn: SceneNode }[] = [];
-  const inferred: { dir: string; d: number }[] = [];
   const existingRelative = nodeUnits.some((u) => u.node.placement.kind === "relative");
   type Placed = { opts: string[]; at?: string };
   const placements = new Map<Id, Placed>();
@@ -208,8 +262,9 @@ export function clean(doc: ParsedDoc): string {
         }
       }
       if (best) {
-        inferred.push({ dir: best.dir, d: best.d });
-        placements.set(n.id, { opts: [`${best.dir}=@D${fmt(best.d / CM)}@ of ${nameOf(best.ref)}`] });
+        // Centre to centre (`on grid`) keeps the position exact whatever the text
+        // widths. Set on this node only: picture-wide it would change other code.
+        placements.set(n.id, { opts: [`${best.dir}=${fmt(best.d / CM)}cm of ${nameOf(best.ref)}`, ...(sn.style.onGrid ? [] : ["on grid"])] });
       } else {
         const anchorName = sn.style.anchor ?? (sn.style.placeDir ? OPPOSITE_ANCHOR[sn.style.placeDir] : "center");
         const off = anchorPoint({ ...sn, center: { x: 0, y: 0 } }, anchorName);
@@ -227,49 +282,26 @@ export function clean(doc: ParsedDoc): string {
     if (sn) emitted.push({ id: n.id, sn });
   }
 
-  /* node distance from the most common inferred distances */
-  const mode = (xs: number[]) => {
-    const c = new Map<string, number>();
-    for (const x of xs) c.set(fmt(x / CM), (c.get(fmt(x / CM)) ?? 0) + 1);
-    return [...c.entries()].sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]))[0]?.[0];
-  };
-  const h = mode(inferred.filter((i) => i.dir === "right" || i.dir === "left").map((i) => i.d));
-  const v = mode(inferred.filter((i) => i.dir === "above" || i.dir === "below").map((i) => i.d));
-  const useGrid = inferred.length > 0;
-  for (const [id, p] of placements) {
-    p.opts = p.opts.map((o) =>
-      o.replace(/@D([-\d.]+)@ /, (_, dd: string) => {
-        const isH = /^(right|left)=/.test(o);
-        const def = isH ? h : v;
-        return def === dd ? "" : `${dd}cm `;
-      }),
-    );
-    placements.set(id, p);
-  }
-
   /* 5. emit */
   const lines: string[] = [];
   const I = "  ";
-  const pictureOpts: string[] = [];
-  const keepPic = d.pictureOptions.filter((o) => !(useGrid && (o.key === "node distance" || o.key === "on grid")));
-  if (useGrid) {
-    const hh = h ?? v ?? "1";
-    const vv = v ?? h ?? "1";
-    pictureOpts.push(hh === vv ? `node distance=${hh}cm` : `node distance=${vv}cm and ${hh}cm`, "on grid");
+  // The picture's own options (styles included) stay as written; new shared styles join them.
+  const newStyles = ctx.styleDefs.map((s) => `${s.name}/.style={${s.text}}`);
+  const picInner = pic?.options ? src.slice(pic.options.inner.from, pic.options.inner.to) : "";
+  const picKeepRaw = hasComment(picInner) || /\n/.test(picInner);
+  const picEntries = picKeepRaw ? [] : (pic?.options?.entries ?? []).map((e) => src.slice(e.from, e.to).trim());
+  const bodyStyles: string[] = [];
+  let picOptText: string;
+  if (picKeepRaw) {
+    picOptText = `[${picInner}]`;
+    // Options with comments are kept exactly; new styles go in a \tikzset inside the picture.
+    if (newStyles.length) bodyStyles.push(`\\tikzset{${newStyles.join(", ")}}`);
+  } else {
+    const all = [...picEntries, ...newStyles];
+    picOptText = all.length ? `[${all.join(", ")}]` : "";
   }
-  pictureOpts.push(...keepPic.map(optStr));
-  const globalOpts = d.globalOptions.map(optStr);
-
-  const styleLines = [
-    ...d.styles.map((s) => {
-      const body = s.src.inner ? src.slice(s.src.inner.from, s.src.inner.to).replace(/\s*\n\s*/g, " ").trim() : s.options.map(optStr).join(", ");
-      return `${s.name}/.${s.mode === "append" ? "append style" : "style"}={${body}}`;
-    }),
-    ...ctx.styleDefs.map((s) => `${s.name}/.style={${s.text}}`),
-    ...globalOpts,
-  ];
-  if (styleLines.length) lines.push("\\tikzset{", ...styleLines.map((l, i) => `${I}${l}${i < styleLines.length - 1 ? "," : ""}`), "}");
-  lines.push(`\\begin{tikzpicture}${pictureOpts.length ? `[${pictureOpts.join(", ")}]` : ""}`);
+  lines.push(`\\begin{tikzpicture}${picOptText}`);
+  lines.push(...bodyStyles.map((l) => `${I}${l}`));
 
   const nodeLine = (n: IRNode) => {
     const p = placements.get(n.id) ?? { opts: [] };
@@ -281,27 +313,42 @@ export function clean(doc: ParsedDoc): string {
     return `${cmd}${o} (${nameOf(n.id)})${at}${text};`;
   };
 
-  const scopeWrap = (text: string, scope?: Id): string[] => {
-    const so = scope ? d.scopes.find((s) => s.id === scope) : undefined;
-    const body = text.split("\n").map((l) => l.trim());
-    if (!so) return body;
-    const opts = so.options.map(optStr);
-    return [`\\begin{scope}${opts.length ? `[${opts.join(", ")}]` : ""}`, ...body.map((l) => `${I}${l}`), "\\end{scope}"];
+  type EdgesUnit = Extract<Unit, { kind: "edges" }>;
+  const edgeUnits = units.filter((u): u is EdgesUnit => u.kind === "edges");
+
+  /** A unit's lines with its comments: the ones above it, and one at the end of its last line. */
+  const withNotes = (u: Unit, out: string[]): string[] => {
+    if (u.notes.trail && out.length) out[out.length - 1] += ` ${u.notes.trail}`;
+    return [...u.notes.lead.map((l) => `${I}${l}`), ...out];
+  };
+  const unitLines = (u: Unit): string[] => {
+    if (u.kind === "node") return withNotes(u, [`${I}${nodeLine(u.node)}`]);
+    if (u.kind === "verbatim") return withNotes(u, reindent(src, u.from, u.text, I));
+    return withNotes(u, edgeStatements([u]));
   };
 
-  const edgeUnits = units.filter((u): u is Extract<Unit, { kind: "edges" }> => u.kind === "edges");
-  const nodeBlock: string[] = [];
-  const emitNodesInOrder = hasVerbatim ? units : [...order, ...units.filter((u) => u.kind === "verbatim")];
-  for (const u of emitNodesInOrder) {
-    if (u.kind === "node") nodeBlock.push(nodeLine(u.node));
-    else if (u.kind === "verbatim") nodeBlock.push(...scopeWrap(u.text, u.scope));
+  if (hasVerbatim) {
+    // Raw code in the picture: every statement stays where it was (drawing order matters).
+    for (const u of units) lines.push(...unitLines(u));
+  } else {
+    const nodeBlock = order.flatMap(unitLines);
+    lines.push(...nodeBlock);
+    // Edges grouped by option set; one with comments keeps its own statement.
+    const plain = edgeUnits.filter((u) => !u.notes.lead.length && !u.notes.trail);
+    const noted = edgeUnits.filter((u) => u.notes.lead.length || u.notes.trail);
+    const edgeLines = [...edgeStatements(plain), ...noted.flatMap(unitLines)];
+    if (edgeLines.length && nodeBlock.length) lines.push("");
+    lines.push(...edgeLines);
   }
-  if (nodeBlock.length) lines.push(...nodeBlock.map((l) => `${I}${l}`));
+  lines.push(...tail.map((l) => `${I}${l}`));
+  lines.push("\\end{tikzpicture}");
+  return lines.join("\n") + "\n";
 
-  // Edges grouped by option set.
+  /** `\draw` statements for these edge units, grouped by option set. */
+  function edgeStatements(us: EdgesUnit[]): string[] {
   const groups = new Map<string, { opts: string[]; conns: string[]; straightOnly: boolean }>();
   const edgeLines: string[] = [];
-  for (const u of edgeUnits) {
+  for (const u of us) {
     for (const e of u.edges) {
       const scopeO = scopeOpts(e.scope).map(optStr);
       const base = [...scopeO, ...[...e.options, ...e.connOptions].filter((o) => !ROUTE_KEYS.has(o.key)).map(optStr)];
@@ -328,9 +375,6 @@ export function clean(doc: ParsedDoc): string {
       groups.set(key, g);
     }
   }
-  function refText(id: Id, anchor?: string) {
-    return `${nameOf(id)}${anchor ? `.${anchor}` : ""}`;
-  }
   for (const g of groups.values()) {
     const o = g.opts.length ? `[${g.opts.join(", ")}]` : "";
     if (g.conns.length === 1) {
@@ -341,12 +385,11 @@ export function clean(doc: ParsedDoc): string {
       edgeLines.push(head + g.conns.join(`\n${I}${" ".repeat(head.length)}`) + ";");
     }
   }
-  if (edgeLines.length) {
-    if (nodeBlock.length) lines.push("");
-    lines.push(...edgeLines.map((l) => `${I}${l}`));
+  return edgeLines.map((l) => `${I}${l}`);
   }
-  lines.push("\\end{tikzpicture}");
-  return lines.join("\n") + "\n";
+  function refText(id: Id, anchor?: string) {
+    return `${nameOf(id)}${anchor ? `.${anchor}` : ""}`;
+  }
 }
 
 /** Reading order, but never before the nodes a node's placement refers to. */
@@ -391,33 +434,19 @@ function readingOrder(doc: ParsedDoc, a: Id, b: Id): number {
 }
 
 /**
- * Edits that replace the picture (and any \tikzset statements before it)
- * with the clean version, leaving the rest of a full document untouched.
+ * Edits that replace the picture with the clean version. Everything outside it
+ * (a \tikzset before it, the rest of a full document) is left exactly as written.
  */
 export function cleanEdits(doc: ParsedDoc): TextEdit[] {
-  const d = doc.diagram;
   const src = doc.source;
   const text = clean(doc);
-  const edits: TextEdit[] = [];
-  const pic = d.picture;
+  const pic = doc.diagram.picture;
   if (pic.form === "bare") return [{ from: 0, to: src.length, insert: text }];
-  for (const s of d.styles) {
-    if ((s.src.where === "tikzset" || s.src.where === "tikzstyle") && s.src.stmt.to <= pic.range.from) {
-      const ls = lineStart(src, s.src.stmt.from);
-      const end = src.indexOf("\n", s.src.stmt.to);
-      const range = { from: ls, to: end < 0 ? s.src.stmt.to : end + 1 };
-      if (!edits.some((e) => e.from === range.from)) edits.push({ ...range, insert: "" });
-    }
-  }
-  // Non-style \tikzset entries before the picture are re-emitted too.
   let to = pic.range.to;
   if (src[to] === "\n") to++;
-  let from = lineStart(src, pic.range.from);
-  // A style statement sharing the picture's first line is absorbed into the replacement.
-  for (const e of [...edits]) if (e.to > from) {
-    from = Math.min(from, e.from);
-    edits.splice(edits.indexOf(e), 1);
-  }
-  edits.push({ from, to, insert: text });
-  return edits;
+  // Keep anything before `\begin{tikzpicture}` on its line (e.g. `\tikzset{…} \begin{…}`).
+  const ls = lineStart(src, pic.range.from);
+  const before = src.slice(ls, pic.range.from);
+  const from = before.trim() ? pic.range.from : ls;
+  return [{ from, to, insert: text }];
 }

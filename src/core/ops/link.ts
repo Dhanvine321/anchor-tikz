@@ -21,7 +21,7 @@ import { parseAndLower } from "../tikz/lower";
 import type { CoordSyntax, PathItem, PathStatement, Statement } from "../tikz/syntax";
 import { fmt, parseLength } from "../tikz/units";
 import { reorderForReference, replacePlacement, type OpResult } from "./edit";
-import { ensureName, ownShift, placementWithShift, solveRelative, transformFor } from "./move";
+import { ensureName, makeRelative, ownShift, placementWithShift, solveRelative, transformFor } from "./move";
 import { slugName, uniqueName } from "./text";
 
 const CM = 28.45274;
@@ -260,6 +260,17 @@ export function attachNode(doc: ParsedDoc, id: Id, target: LinkTarget, fixed?: {
         ? minimalEdit(doc.source, relEntry.from, relEntry.to, entry)
         : replacePlacement(doc, n, nudge ? `${entry}, ${nudge.key}=${nudge.text}` : entry, null);
   return withOrder(doc, n, targetItem(doc, target), [...named.edits, ...placed]);
+}
+
+/**
+ * The "Place right of …?" chip: `makeRelative`, plus moving a statement when
+ * the target is written later in the code (TikZ needs it defined first).
+ */
+export function placeRelativeTo(doc: ParsedDoc, id: Id, targetId: Id, opts: { snap: boolean }): OpResult {
+  const n = doc.byId.get(id);
+  const edits = makeRelative(doc, id, targetId, opts);
+  if (!n || !edits.length) return edits;
+  return withOrder(doc, n, doc.byId.get(targetId), edits);
 }
 
 /** The anchor of `sn` to use for a wire end at `p`: a named one if close, else the bare node. */

@@ -22,8 +22,8 @@ export function snapCenter(scene: Scene, moving: Set<Id>, sn: SceneNode, c: Pt, 
     x: [c.x, c.x - sn.hw - sn.outerSep, c.x + sn.hw + sn.outerSep],
     y: [c.y, c.y - sn.hh - sn.outerSep, c.y + sn.hh + sn.outerSep],
   };
-  let bx: { d: number; v: number; n: SceneNode } | null = null;
-  let by: { d: number; v: number; n: SceneNode } | null = null;
+  let bx: { d: number; v: number; n: SceneNode; edge: boolean } | null = null;
+  let by: { d: number; v: number; n: SceneNode; edge: boolean } | null = null;
   for (const n of scene.nodes.values()) {
     if (moving.has(n.id) || moving.has(n.ownerId) || n.isLabel) continue;
     const xs = [n.center.x, n.center.x - n.hw - n.outerSep, n.center.x + n.hw + n.outerSep];
@@ -33,14 +33,20 @@ export function snapCenter(scene: Scene, moving: Set<Id>, sn: SceneNode, c: Pt, 
         // centre↔centre first; edges only snap to edges
         if ((i === 0) !== (x === n.center.x)) continue;
         const d = x - mine.x[i];
-        if (Math.abs(d) < thr && (!bx || Math.abs(d) < Math.abs(bx.d))) bx = { d, v: x, n };
+        if (Math.abs(d) < thr && (!bx || Math.abs(d) < Math.abs(bx.d))) bx = { d, v: x, n, edge: i !== 0 };
       }
     for (let i = 0; i < 3; i++)
       for (const y of ys) {
         if ((i === 0) !== (y === n.center.y)) continue;
         const d = y - mine.y[i];
-        if (Math.abs(d) < thr && (!by || Math.abs(d) < Math.abs(by.d))) by = { d, v: y, n };
+        if (Math.abs(d) < thr && (!by || Math.abs(d) < Math.abs(by.d))) by = { d, v: y, n, edge: i !== 0 };
       }
+  }
+  // A node placed at a coordinate: lining up edges of different-sized boxes gives
+  // odd centres like (-2.25,-1.36). Prefer the grid when it's within reach too.
+  if (grid) {
+    if (bx?.edge && Math.abs(Math.round(c.x / grid) * grid - c.x) < thr) bx = null;
+    if (by?.edge && Math.abs(Math.round(c.y / grid) * grid - c.y) < thr) by = null;
   }
   const out = { ...c };
   const guides: Guide[] = [];

@@ -379,8 +379,17 @@ export function makeRelative(doc: ParsedDoc, id: Id, targetId: Id, opts: MoveOpt
   const src = doc.source;
   const { name, edits } = ensureName(doc, targetId);
   const sol = solveRelative(sn, sn.center, target, sn.style.onGrid, undefined, { snap: opts.snap });
-  const dist = sol.distances.length === 2 ? `${fmtLen(sol.distances[0], "cm")} and ${fmtLen(sol.distances[1], "cm")}` : fmtLen(sol.distances[0], "cm");
-  const entry = `${sol.direction}=${dist} of ${name}`;
+  // With snapping: round to 0.1cm, and use the picture's node distance when it's that close.
+  const step = opts.snap ? 0.1 : 0.01;
+  const nd = doc.scene.pictureStyle.nodeDistance ?? [CM, CM];
+  let dist: string;
+  if (sol.distances.length === 2) dist = `${fmtLen(sol.distances[0], "cm", CM, step)} and ${fmtLen(sol.distances[1], "cm", CM, step)}`;
+  else {
+    const isH = sol.direction === "left" || sol.direction === "right";
+    const ndv = isH ? nd[1] : nd[0];
+    dist = opts.snap && Math.abs(sol.distances[0] - ndv) <= 0.1 * CM ? "" : fmtLen(sol.distances[0], "cm", CM, step);
+  }
+  const entry = `${sol.direction}=${dist ? `${dist} ` : ""}of ${name}`;
   const out: TextEdit[] = [...edits];
   // remove ` at (…)`
   if (node.src.at) {

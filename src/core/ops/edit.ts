@@ -74,11 +74,44 @@ export function addEdge(doc: ParsedDoc, from: AnchorRef, to: AnchorRef, spec: Ed
     bName = r.name;
     bEdits = r.edits;
   }
-  const opts = [spec.arrow ?? "->", ...(spec.extra ?? [])].filter((x) => x && x !== "-");
+  // A new edge looks like the picture's other edges (`\draw[flow]`), else a plain arrow.
+  const house = spec.arrow === undefined && !spec.extra?.length ? houseEdgeStyle(doc) : null;
+  const opts = house ?? [spec.arrow ?? "->", ...(spec.extra ?? [])].filter((x) => x && x !== "-");
   const ref = (r: AnchorRef, name: string) => (r.anchor ? `${name}.${r.anchor}` : name);
   const via = spec.via ?? "--";
   const stmt = `\\draw${opts.length ? `[${opts.join(", ")}]` : ""} (${ref(from, a.name)}) ${via} (${ref(to, bName)});`;
   return [...a.edits, ...(from.node === to.node ? [] : bEdits), insertStatement(doc, stmt, "edges")];
+}
+
+/**
+ * The options most of the picture's node-to-node edges use, as written
+ * (e.g. `["flow"]`), or null when there are none. Ties go to the latest one.
+ */
+export function houseEdgeStyle(doc: ParsedDoc): string[] | null {
+  const counts = new Map<string, { opts: string[]; n: number; last: number }>();
+  for (const it of doc.diagram.items) {
+    if (it.type !== "edge" || it.readonly || it.scope) continue;
+    const list = it.src.pathOptions;
+    const opts = list ? list.entries.map((e) => doc.source.slice(e.from, e.to).trim()) : [];
+    const key = opts.join(", ");
+    const c = counts.get(key) ?? { opts, n: 0, last: 0 };
+    c.n++;
+    c.last = it.src.stmt.from;
+    counts.set(key, c);
+  }
+  const best = [...counts.values()].sort((a, b) => b.n - a.n || b.last - a.last)[0];
+  return best ? best.opts : null;
+}
+
+/** Adds a label to an edge, right after its connector: `(a) -- node[midway, above] {label} (b)`. */
+export function addEdgeLabel(doc: ParsedDoc, edgeId: Id, text = "label"): TextEdit[] {
+  const e = doc.byId.get(edgeId);
+  if (!e || e.type !== "edge" || e.readonly) return [];
+  const at = e.src.conn.from;
+  const m = /^(--|\|-|-\||(?:to|edge)(?:\s*\[[^\]]*\])?)/.exec(doc.source.slice(at));
+  if (!m) return [];
+  const pos = at + m[0].length;
+  return [{ from: pos, to: pos, insert: ` node[midway, above] {${text}}` }];
 }
 
 export type PathPoint = { pt: Pt } | { ref: AnchorRef };

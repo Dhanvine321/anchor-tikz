@@ -468,6 +468,20 @@ test.describe("canvas", () => {
     await expect(page.getByText("Place below B instead?")).toBeHidden();
   });
 
+  test("double-clicking an arrow adds a label you can type", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+  \node[draw] (a) at (0,0) {A};
+  \node[draw] (b) at (4,0) {B};
+  \draw[->] (a) -- (b);
+\end{tikzpicture}`);
+    const a = await nodeBox(page, "a");
+    const b = await nodeBox(page, "b");
+    await page.mouse.dblclick((a.cx + b.cx) / 2, a.cy);
+    await page.keyboard.type("fit", { delay: 30 });
+    await page.keyboard.press("Enter");
+    await expect.poll(() => code(page)).toContain(String.raw`\draw[->] (a) -- node[midway, above] {fit} (b);`);
+  });
+
   test("double-clicking a box just drawn and typing labels it", async ({ page }) => {
     // Drawing a box opens its label editor; the double-click used to leave that
     // editor unfocused, so the typed keys went to shortcuts instead.

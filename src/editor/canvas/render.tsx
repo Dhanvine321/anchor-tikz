@@ -40,6 +40,14 @@ export const NodeView = memo(function NodeView({ n }: { n: SceneNode }) {
     shape = <ellipse cx={c.x} cy={c.y} rx={n.hw} ry={n.hh} {...props} />;
   } else if (n.shape === "diamond") {
     shape = <polygon points={`${c.x},${c.y - n.hh} ${c.x + n.hw},${c.y} ${c.x},${c.y + n.hh} ${c.x - n.hw},${c.y}`} {...props} />;
+  } else if (n.shape === "trapezium" && n.trapezium) {
+    // Screen y grows downwards: the bottom side is at c.y + hh.
+    const { w, left, right } = n.trapezium;
+    const bl = c.x - w - Math.max(left, 0);
+    const br = c.x + w + Math.max(right, 0);
+    const tr = c.x + w + Math.max(-right, 0);
+    const tl = c.x - w - Math.max(-left, 0);
+    shape = <polygon points={`${bl},${c.y + n.hh} ${br},${c.y + n.hh} ${tr},${c.y - n.hh} ${tl},${c.y - n.hh}`} {...props} />;
   }
   const hasText = n.text.trim().length > 0 && n.shape !== "coordinate";
   const w = Math.max(2 * n.hw, n.textBox.width + 6);

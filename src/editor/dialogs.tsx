@@ -14,7 +14,7 @@ import { katexMeasurer } from "./measure";
 import { deleteProject, listProjects, loadProject, newId, type ProjectMeta } from "./persist";
 import { SHORTCUTS } from "./shortcuts";
 import { useEditor } from "./store";
-import { loadTemplate } from "./templates";
+import { BLANK, loadTemplate } from "./templates";
 import { fitView } from "./viewport";
 
 type P = { open: boolean; onOpenChange: (o: boolean) => void };
@@ -32,7 +32,7 @@ export function TemplatesDialog({ open, onOpenChange }: P) {
     if (!t) return;
     useEditor.getState().load(t.source, { name: t.title, id: newId(), keepHistory: true });
     close();
-    requestAnimationFrame(() => fitView());
+    requestAnimationFrame(() => fitView(48, true));
   };
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Templates" description="Clean, semantic, commented TikZ to start from. Opening one replaces the current diagram (undo brings it back)." wide>
@@ -50,6 +50,26 @@ export function TemplatesDialog({ open, onOpenChange }: P) {
         </Button>
       </div>
       <div className="space-y-5">
+        {(!q || "blank empty new".includes(q.trim().toLowerCase())) && (
+          <section>
+            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Start</h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+              <button
+                onClick={() => {
+                  useEditor.getState().load(BLANK, { name: "Untitled diagram", id: newId(), keepHistory: true });
+                  close();
+                }}
+                className="group rounded-lg border border-dashed border-rule bg-paper p-3 text-left transition hover:border-accent hover:bg-paper-2 focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <div className="flex items-center gap-2 font-medium text-ink">
+                  <span className="size-1.5 rounded-full bg-accent opacity-0 transition group-hover:opacity-100" />
+                  Blank diagram
+                </div>
+                <p className="mt-1 line-clamp-2 text-xs text-ink-2">An empty picture. Draw boxes, then link them.</p>
+              </button>
+            </div>
+          </section>
+        )}
         {Object.entries(groups).map(([cat, list]) => {
           const shown = list.filter(match);
           if (!shown.length) return null;
@@ -123,7 +143,7 @@ export function MlpDialog({ open, onOpenChange }: P) {
       void src;
     }
     close();
-    requestAnimationFrame(() => fitView());
+    requestAnimationFrame(() => fitView(48, true));
   };
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={existing ? "Edit MLP" : "Insert MLP"} description="A fully connected network generated with \foreach. The parameters are stored in a comment so you can re-open this form later.">
@@ -184,7 +204,7 @@ export function ImportDialog({ open, onOpenChange }: P) {
     useEditor.getState().load(src, { name: "Imported diagram", id: newId(), keepHistory: true });
     setText("");
     close();
-    requestAnimationFrame(() => fitView());
+    requestAnimationFrame(() => fitView(48, true));
   };
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Import TikZ" description="Paste a tikzpicture, a snippet, or a whole .tex document, or open a file. Anything Anchor can't edit visually is kept verbatim.">
@@ -246,7 +266,7 @@ export function ProjectsDialog({ open, onOpenChange }: P) {
                   const pr = await loadProject(p.id);
                   if (pr) useEditor.getState().load(pr.source, { name: pr.name, id: pr.id });
                   close();
-                  requestAnimationFrame(() => fitView());
+                  requestAnimationFrame(() => fitView(48, true));
                 }}
               >
                 {p.name}
@@ -414,7 +434,7 @@ export function AiDialog({ open, onOpenChange }: P) {
         }
         s.notify(r.warning ?? `Generated with ${provider.label}${r.attempts > 1 ? " (after one retry)" : ""}. Drag to fix anything.`, r.warning ? "error" : "info");
         close();
-        requestAnimationFrame(() => fitView());
+        requestAnimationFrame(() => fitView(48, true));
       }
     } catch (e) {
       if ((e as Error).name !== "AbortError") setOut(`⚠ ${(e as Error).message}`);

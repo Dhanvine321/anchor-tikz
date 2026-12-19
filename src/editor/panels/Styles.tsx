@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Sparkles } from "lucide-react";
 import type { IRStyle } from "@/core/ir";
 import { addStyle, applyStyle, extractStyle, setStyleText } from "@/core/ops/edit";
+import { styleUsage } from "@/core/ops/inherited";
 import { Button, Input } from "@/components/ui";
 import { useEditor } from "../store";
 
@@ -11,7 +12,7 @@ export function Styles() {
   const doc = useEditor((s) => s.doc);
   const selection = useEditor((s) => s.selection);
   const styles = doc.diagram.styles;
-  const usage = (name: string) => doc.diagram.items.filter((i) => "styleRefs" in i && i.styleRefs.includes(name)).length;
+  const usage = (name: string) => styleUsage(doc, name);
   const [newName, setNewName] = useState("");
   const [newOpts, setNewOpts] = useState("draw, rounded corners, fill=blue!10");
   const st = useEditor.getState;
@@ -61,7 +62,8 @@ export function Styles() {
   );
 }
 
-function StyleRow({ s, uses, canApply }: { s: IRStyle; uses: number; canApply: boolean }) {
+function StyleRow({ s, uses: usage, canApply }: { s: IRStyle; uses: { total: number; via: string[] }; canApply: boolean }) {
+  const uses = usage.total;
   const text = s.options.map((o) => (o.value === undefined ? o.key : `${o.key}=${o.value}`)).join(", ");
   const [v, setV] = useState(text);
   const [prev, setPrev] = useState(text);
@@ -75,8 +77,9 @@ function StyleRow({ s, uses, canApply }: { s: IRStyle; uses: number; canApply: b
     <li className="rounded-lg border border-rule bg-paper p-2">
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="font-mono text-xs font-medium text-ink">{s.name}</span>
-        <span className="text-[10px] text-muted">
+        <span className="text-[10px] text-muted" title={usage.via.length ? `Counts objects using ${usage.via.join(", ")}, which include ${s.name}` : undefined}>
           {uses} use{uses === 1 ? "" : "s"}
+          {usage.via.length > 0 && ` (via ${usage.via.join(", ")})`}
         </span>
       </div>
       <textarea
@@ -91,9 +94,11 @@ function StyleRow({ s, uses, canApply }: { s: IRStyle; uses: number; canApply: b
             e.preventDefault();
             (e.target as HTMLTextAreaElement).blur();
           }
+          if (e.key === "Escape") setV(text);
         }}
         onBlur={() => v !== text && st().run(setStyleText(st().doc, s.name, v))}
       />
+      {editable && v !== text && <p className="mt-0.5 text-[10px] text-muted">Enter to apply · Shift+Enter for a new line · Esc to undo</p>}
       {canApply && (
         <Button
           size="sm"

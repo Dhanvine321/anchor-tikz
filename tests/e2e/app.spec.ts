@@ -14,20 +14,43 @@ test.describe("app", () => {
     await page.getByRole("button", { name: /Make it clean/ }).click();
     const out = await code(page);
     expect(out).toContain("block/.style={draw, fill=blue!10}");
-    expect(out).toContain(String.raw`\node[block, right=of input] (hidden) {Hidden};`);
+    expect(out).toContain(String.raw`\node[block, right=3cm of input, on grid] (hidden) {Hidden};`);
   });
 
-  test("Clear asks first, empties the diagram, and undo brings it back", async ({ page }) => {
+  test("Make it clean keeps comments", async ({ page }) => {
+    await openWith(page, String.raw`\begin{tikzpicture}
+  % TODO keep this
+  \node[draw] at (0,0) {A};
+  \node[draw] at (3,0) {B}; % trailing
+\end{tikzpicture}
+`);
+    await page.getByRole("button", { name: /Make it clean/ }).click();
+    await expect.poll(() => code(page)).toContain("% TODO keep this");
+    expect(await code(page)).toMatch(/\{B\}; % trailing/);
+  });
+
+  test("Clear empties the diagram in one click (no popup), and undo brings it back", async ({ page }) => {
     await openStarter(page);
     const before = await code(page);
-    page.once("dialog", (d) => d.dismiss());
-    await page.getByRole("button", { name: "Clear diagram" }).click();
-    expect(await code(page)).toBe(before);
-    page.once("dialog", (d) => d.accept());
+    let popup = false;
+    page.on("dialog", (d) => {
+      popup = true;
+      void d.dismiss();
+    });
     await page.getByRole("button", { name: "Clear diagram" }).click();
     await expect.poll(() => code(page)).not.toContain("\\node");
+    expect(popup).toBe(false);
+    await expect(page.getByText("Cleared. Undo with Ctrl+Z")).toBeVisible();
     await page.keyboard.press("Control+z");
     await expect.poll(() => code(page)).toBe(before);
+  });
+
+  test("the Templates dialog starts with a Blank diagram", async ({ page }) => {
+    await openStarter(page);
+    await page.getByRole("button", { name: "Templates" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Blank diagram/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => code(page)).not.toContain("\\node");
   });
 
   test("templates dialog opens a template", async ({ page }) => {

@@ -45,7 +45,7 @@ And if your thesis or problem set is due tomorrow and you've never written TikZ,
 - **Drag edits the relationship.** `right=1.5cm of a` becomes `2.1cm`, or `above right=… of a` if you move diagonally.
 - **Edges stick to nodes.** Arrows attach to anchors like `a.north east` and follow when things move.
 - **Paste the TikZ you already have.** Each edit is a minimal text patch, so your comments and formatting survive. Anything Anchor can't read yet is kept verbatim, never dropped.
-- **Make it clean.** One click turns nodes placed at coordinates into named nodes, `positioning` and shared `\tikzset` styles, with positions preserved exactly.
+- **Make it clean.** One click turns nodes placed at coordinates into named nodes, `positioning` and shared styles, with positions preserved exactly. Comments, scopes, loops and anything kept as raw code stay as you wrote them.
 - **18 templates.** MLP, CNN, Transformer, RNN, flowchart, state machine, commutative diagrams, free-body diagram and more.
 - **Copy into Overleaf.** Anchor adds the `\usepackage{tikz}` and `\usetikzlibrary` lines your figure needs.
 

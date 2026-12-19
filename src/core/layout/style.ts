@@ -30,6 +30,9 @@ export interface RenderStyle {
   fillOpacity: number;
   drawOpacity: number;
   roundedCorners: number;
+  /** `trapezium left/right angle`, degrees (TikZ default 60). */
+  trapeziumLeft?: number;
+  trapeziumRight?: number;
   fontSize: number;
   bold: boolean;
   italic: boolean;
@@ -365,6 +368,16 @@ export function applyOptions(st: RenderStyle, opts: OptionEntry[], env: StyleEnv
       case "minimum width":
         st.minWidth = lenPt(v) ?? st.minWidth;
         break;
+      case "trapezium left angle":
+      case "trapezium right angle":
+      case "trapezium angle": {
+        const a = Number(v);
+        if (Number.isFinite(a) && a > 0 && a < 180) {
+          if (k !== "trapezium right angle") st.trapeziumLeft = a;
+          if (k !== "trapezium left angle") st.trapeziumRight = a;
+        }
+        break;
+      }
       case "minimum height":
         st.minHeight = lenPt(v) ?? st.minHeight;
         break;
