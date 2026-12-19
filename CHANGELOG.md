@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.5
+
+- **Drag read-out in plain words.** Dragging a node placed relative to another shows "1.7cm above, 2cm right of Encoder" instead of the raw TikZ, highlights the node it's measured from, and draws each gap edge to edge. On a diagonal, each number sits on the line it measures, so the vertical and horizontal distances can't be mixed up.
+- **Side by side with a nudge.** A node that sits mostly beside another, just higher or lower, is written as `right=1.5cm of data, yshift=0.35cm` instead of `above right=-0.66cm and 1.53cm of data`. Same position, and it reads the way you'd describe it. Dragging updates the `yshift`, and removes it once the node is level again. Nodes shifted by a style are left as before.
+- New README demo: linking loose boxes, dragging diagonally, and moving the first box so everything follows.
+
 ## v0.3.4
 
 - **Align** keeps each node's position on the other axis. Aligning the left edges of two nodes that sit side by side no longer stacks one on top of the other; Anchor writes the real (possibly negative) distance, such as `above=-0.35cm of a.north west, anchor=south west`.

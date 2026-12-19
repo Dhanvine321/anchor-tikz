@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnchorRef, Id, IRPath, PointExpr } from "@/core/ir";
 import { anchorPoint, cmdsToSvg } from "@/core/layout/geometry";
-import { applyTransform, lengthPt, OPPOSITE_ANCHOR, SIDE_ANCHOR } from "@/core/layout/layout";
+import { applyTransform, lengthPt } from "@/core/layout/layout";
 import type { Pt, SceneNode } from "@/core/layout/scene";
 import { addEdge, addNode, addPath, deleteItems, setNodeSize, setOption, type PathPoint } from "@/core/ops/edit";
 import { stepFontSize } from "../font";
@@ -23,6 +23,7 @@ import { useEditor, type EditorState } from "../store";
 import { flip, NodeView, PathView } from "./render";
 import { CM, nearAnchors, snapCenter, type AnchorHit, type Guide } from "./snap";
 import { viewport } from "../viewport";
+import { relationView } from "./relation";
 
 type Drag =
   | { kind: "pan"; sx: number; sy: number; panX: number; panY: number }
@@ -590,20 +591,8 @@ export function Canvas() {
   const px = (n: number) => n / zoom;
 
   // Relationship read-out while dragging a relatively-placed node.
-  let relation: { a: Pt; b: Pt; text: string } | null = null;
-  if (drag?.kind === "move" && drag.ids.length === 1) {
-    const it = doc.byId.get(drag.primary);
-    const sn = doc.scene.nodes.get(drag.primary);
-    if (it?.type === "node" && it.placement.kind === "relative" && sn && it.placement.entry) {
-      const target = doc.scene.nodes.get(it.placement.of.node);
-      if (target) {
-        const onGrid = it.placement.onGrid || sn.style.onGrid;
-        const a = anchorPoint(target, it.placement.of.anchor ?? (onGrid ? "center" : SIDE_ANCHOR[it.placement.direction]));
-        const b = anchorPoint(sn, onGrid ? "center" : OPPOSITE_ANCHOR[it.placement.direction]);
-        relation = { a, b, text: doc.source.slice(it.placement.entry.from, it.placement.entry.to) };
-      }
-    }
-  }
+  const relation = drag?.kind === "move" && drag.ids.length === 1 ? relationView(doc, drag.primary) : null;
+  const toScreen = (p: Pt) => ({ x: p.x * zoom + view.panX, y: -p.y * zoom + view.panY });
 
   const gridSize = CM * zoom;
   const minor = gridSize / 5;
@@ -812,9 +801,24 @@ export function Canvas() {
           {/* relationship dimension line */}
           {relation && (
             <g pointerEvents="none">
-              <line x1={relation.a.x} y1={-relation.a.y} x2={relation.b.x} y2={-relation.b.y} stroke="var(--accent)" strokeWidth={px(1)} />
-              <circle cx={relation.a.x} cy={-relation.a.y} r={px(3)} fill="var(--accent)" />
-              <circle cx={relation.b.x} cy={-relation.b.y} r={px(3)} fill="var(--accent)" />
+              {/* the node it is measured from */}
+              <rect
+                x={relation.ref.center.x - relation.ref.hw - relation.ref.outerSep - px(4)}
+                y={-relation.ref.center.y - relation.ref.hh - relation.ref.outerSep - px(4)}
+                width={2 * (relation.ref.hw + relation.ref.outerSep) + px(8)}
+                height={2 * (relation.ref.hh + relation.ref.outerSep) + px(8)}
+                rx={px(3)}
+                fill="rgb(228 87 46 / 0.06)"
+                stroke="var(--accent)"
+                strokeWidth={px(1)}
+                strokeDasharray={`${px(4)} ${px(3)}`}
+              />
+              {relation.legs.map(({ from: a, to: b }, i) => (
+                <line key={i} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} stroke="var(--accent)" strokeWidth={px(1)} />
+              ))}
+              {relation.nudge && <line x1={relation.nudge[0].x} y1={-relation.nudge[0].y} x2={relation.nudge[1].x} y2={-relation.nudge[1].y} stroke="var(--accent)" strokeWidth={px(1)} strokeDasharray={`${px(3)} ${px(2)}`} />}
+              <circle cx={relation.legs[0].from.x} cy={-relation.legs[0].from.y} r={px(3)} fill="var(--accent)" />
+              <circle cx={(relation.nudge?.[1] ?? relation.legs[relation.legs.length - 1].to).x} cy={-(relation.nudge?.[1] ?? relation.legs[relation.legs.length - 1].to).y} r={px(3)} fill="var(--accent)" />
             </g>
           )}
 
@@ -877,9 +881,26 @@ export function Canvas() {
 
       {/* overlays in screen space */}
       {relation && (
-        <Chip x={((relation.a.x + relation.b.x) / 2) * zoom + view.panX} y={(-(relation.a.y + relation.b.y) / 2) * zoom + view.panY - 18} mono>
-          {relation.text}
-        </Chip>
+        <>
+          {/* each number sits on the gap it measures, so vertical and horizontal can't be mixed up */}
+          {relation.legs.map((l, i) => {
+            const a = toScreen(l.from);
+            const b = toScreen(l.to);
+            if (Math.hypot(b.x - a.x, b.y - a.y) < 18) return null;
+            return (
+              <div
+                key={i}
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-sm bg-white px-1 text-[10px] font-medium leading-4 text-[#b33c17] ring-1 ring-[#e4572e]/40"
+                style={{ left: (a.x + b.x) / 2, top: (a.y + b.y) / 2 }}
+              >
+                {l.label}
+              </div>
+            );
+          })}
+          <Chip x={toScreen(relation.under).x} y={toScreen(relation.under).y + 34}>
+            {relation.text}
+          </Chip>
+        </>
       )}
       {drag?.kind === "rotate" && (
         <Chip x={drag.center.x * zoom + view.panX} y={-drag.center.y * zoom + view.panY - 18} mono>

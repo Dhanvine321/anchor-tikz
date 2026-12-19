@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/runs%20in-your%20browser-14213d" alt="Runs in your browser">
 </p>
 
-<img src="docs/demo.gif" alt="Dragging the Decoder block: the code changes right=1.5cm of enc to 2.8cm, then to above right=... of enc" width="100%">
+<img src="docs/demo2.gif" alt="Three loose boxes (Data, Encoder, Decoder) get linked so the code reads right=1.5cm of data; dragging Decoder diagonally changes it to above right=1.7cm and 2cm of encoder; moving Data moves everything with it" width="100%">
 
 </div>
 

@@ -12,9 +12,9 @@ import { anchorPoint } from "../layout/geometry";
 import { applyTransform, DIR_VECTOR, invert, OPPOSITE_ANCHOR, SIDE_ANCHOR, type Transform } from "../layout/layout";
 import { DIR_WORDS } from "../layout/style";
 import type { Pt, SceneNode } from "../layout/scene";
-import type { CoordSyntax } from "../tikz/syntax";
-import { fmt, fromPt, PT_PER, type Unit } from "../tikz/units";
-import { reEscape, setOptionEdits } from "./text";
+import type { CoordSyntax, OptionEntrySyntax, OptionsSyntax, Range } from "../tikz/syntax";
+import { fmt, fromPt, parseLength, PT_PER, type Unit } from "../tikz/units";
+import { reEscape, removeEntry, setOptionEdits } from "./text";
 
 const CM = PT_PER.cm;
 
@@ -43,13 +43,20 @@ export interface RelativeSolution {
   direction: Direction;
   /** [d] or [vertical, horizontal], in pt. */
   distances: number[];
+  /** A nudge written next to the direction, e.g. `right=1.5cm of a, yshift=0.4cm` (pt). */
+  shift?: { key: "xshift" | "yshift"; d: number };
 }
 
 /**
  * Inverse of the positioning library: which direction/distance puts `sn`'s
  * centre at `center` relative to `target`?
+ *
+ * With `shift`, a node that still overlaps its target side by side (or one
+ * above the other) is written as `right=1.5cm of a, yshift=0.4cm` instead of
+ * `above right=-0.6cm and 1.5cm of a`: same position, and it reads the way
+ * people describe it.
  */
-export function solveRelative(sn: SceneNode, center: Pt, target: SceneNode, onGrid: boolean, targetAnchor: string | undefined, opts: MoveOptions & { current?: Direction }): RelativeSolution {
+export function solveRelative(sn: SceneNode, center: Pt, target: SceneNode, onGrid: boolean, targetAnchor: string | undefined, opts: MoveOptions & { current?: Direction; shift?: boolean }): RelativeSolution {
   const delta = { x: center.x - target.center.x, y: center.y - target.center.y };
   const tolY = opts.snap ? Math.max(0.25 * CM, Math.min(sn.hh, target.hh) * 0.6) : 0.01 * CM;
   const tolX = opts.snap ? Math.max(0.25 * CM, Math.min(sn.hw, target.hw) * 0.6) : 0.01 * CM;
@@ -67,8 +74,62 @@ export function solveRelative(sn: SceneNode, center: Pt, target: SceneNode, onGr
   const [vx, vy] = DIR_VECTOR[dir];
   const dh = (at.x - ref.x) * (vx || 1);
   const dv = (at.y - ref.y) * (vy || 1);
-  if (vx !== 0 && vy !== 0) return { direction: dir, distances: [dv, dh] };
+  if (vx !== 0 && vy !== 0) {
+    // A negative gap means the boxes still overlap on that axis: say it as one side plus a nudge.
+    if (opts.shift && !onGrid && !targetAnchor && (dv < 0) !== (dh < 0)) {
+      const side = (dv < 0 ? (vx > 0 ? "right" : "left") : vy > 0 ? "above" : "below") as Direction;
+      const r = anchorPoint(target, SIDE_ANCHOR[side]);
+      const o = anchorOffset(sn, OPPOSITE_ANCHOR[side]);
+      const p = { x: center.x + o.x, y: center.y + o.y };
+      const [sx, sy] = DIR_VECTOR[side];
+      return sx !== 0
+        ? { direction: side, distances: [(p.x - r.x) * sx], shift: { key: "yshift", d: p.y - r.y } }
+        : { direction: side, distances: [(p.y - r.y) * sy], shift: { key: "xshift", d: p.x - r.x } };
+    }
+    return { direction: dir, distances: [dv, dh] };
+  }
   return { direction: dir, distances: [vx !== 0 ? dh : dv] };
+}
+
+const SHIFT_KEYS = ["xshift", "yshift"] as const;
+
+/**
+ * The node's own `xshift`/`yshift` entries, if Anchor can rewrite them: plain
+ * lengths, all in `list`, no `shift={…}`, and nothing shifted by a style.
+ * Returns null when the node is shifted in some other way (leave it alone).
+ */
+export function ownShift(n: IRNode, sn: SceneNode, list: OptionsSyntax | undefined): { entries: OptionEntrySyntax[]; x: number; y: number } | null {
+  if (n.options.some((o) => o.key === "shift")) return null;
+  const all = n.src.optionLists.flatMap((l) => l.entries.filter((e) => (SHIFT_KEYS as readonly string[]).includes(e.key)));
+  const entries = list ? list.entries.filter((e) => (SHIFT_KEYS as readonly string[]).includes(e.key)) : [];
+  if (all.length !== entries.length) return null;
+  let x = 0;
+  let y = 0;
+  for (const e of entries) {
+    const l = e.value ? parseLength(e.value) : null;
+    if (!l) return null;
+    // `xshift=1` means 1pt, unlike coordinates.
+    const v = l.unit === "" ? l.value : l.value * PT_PER[l.unit];
+    if (e.key === "xshift") x += v;
+    else y += v;
+  }
+  if (Math.abs(x - sn.style.shiftX) > 0.01 || Math.abs(y - sn.style.shiftY) > 0.01) return null;
+  return { entries, x, y };
+}
+
+/**
+ * Edits that set the node's own nudge to `shift` (or remove it), next to the
+ * placement entry, which is rewritten to `entryText`.
+ */
+export function placementWithShift(src: string, list: OptionsSyntax, entry: Range, entryText: string, own: { entries: OptionEntrySyntax[] }, shift: { key: string; text: string } | null): TextEdit[] {
+  const edits: TextEdit[] = [];
+  const same = shift && own.entries.find((e) => e.key === shift.key);
+  edits.push(...minimalEdit(src, entry.from, entry.to, shift && !same ? `${entryText}, ${shift.key}=${shift.text}` : entryText));
+  for (const e of own.entries) {
+    if (e === same) edits.push(...minimalEdit(src, e.from, e.to, `${shift!.key}=${shift!.text}`));
+    else edits.push(removeEntry(src, list, e));
+  }
+  return edits;
 }
 
 /** Text of the `of …` target as written (keeps `a.north` etc.). */
@@ -88,7 +149,10 @@ export function moveNode(doc: ParsedDoc, id: Id, center: Pt, opts: MoveOptions):
     const target = doc.scene.nodes.get(pl.of.node);
     if (!target || !pl.entry) return [];
     const onGrid = pl.onGrid || sn.style.onGrid;
-    const sol = solveRelative(sn, center, target, onGrid, pl.of.anchor, { ...opts, current: pl.direction });
+    const entry = pl.entry;
+    const list = node.src.optionLists.find((l) => l.from <= entry.from && entry.to <= l.to);
+    const own = pl.legacy ? null : ownShift(node, sn, list);
+    const sol = solveRelative(sn, center, target, onGrid, pl.of.anchor, { ...opts, current: pl.direction, shift: !!own });
     const unit: Unit = pl.distance?.[0]?.unit || "cm";
     const step = opts.snap ? (unit === "mm" ? 1 : unit === "pt" ? 1 : 0.1) : 0.01;
     const nd = doc.scene.pictureStyle.nodeDistance ?? [CM, CM];
@@ -105,6 +169,11 @@ export function moveNode(doc: ParsedDoc, id: Id, center: Pt, opts: MoveOptions):
     // Legacy `below of=a` can't carry a distance: upgrade it to positioning + on grid.
     const tgt = pl.legacy ? (pl.entry.value ?? "").replace(/^{|}$/g, "").trim() : targetText(pl.entry.value ?? "");
     const newText = `${sol.direction}=${distText ? distText + " " : ""}of ${tgt}${pl.legacy ? ", on grid" : ""}`;
+    if (own && list && (own.entries.length || sol.shift)) {
+      const shiftText = sol.shift ? fmtLen(sol.shift.d, unit, CM, step) : null;
+      const keep = sol.shift && shiftText && parseFloat(shiftText) !== 0 ? { key: sol.shift.key, text: shiftText } : null;
+      return placementWithShift(src, list, entry, newText, own, keep);
+    }
     return minimalEdit(src, pl.entry.from, pl.entry.to, newText);
   }
 

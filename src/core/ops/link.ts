@@ -21,7 +21,7 @@ import { parseAndLower } from "../tikz/lower";
 import type { CoordSyntax, PathItem, PathStatement, Statement } from "../tikz/syntax";
 import { fmt, parseLength } from "../tikz/units";
 import { reorderForReference, replacePlacement, type OpResult } from "./edit";
-import { ensureName, solveRelative, transformFor } from "./move";
+import { ensureName, ownShift, placementWithShift, solveRelative, transformFor } from "./move";
 import { slugName, uniqueName } from "./text";
 
 const CM = 28.45274;
@@ -236,17 +236,29 @@ export function attachNode(doc: ParsedDoc, id: Id, target: LinkTarget, fixed?: {
   if (target.kind === "node" && target.id === id) return { error: "A node can't be placed relative to itself." };
   const named = targetName(doc, target);
   if (!named) return { error: "That can't be linked to." };
+  const relEntry = n.placement.kind === "relative" ? n.placement.entry : undefined;
+  const list = relEntry ? n.src.optionLists.find((l) => l.from <= relEntry.from && relEntry.to <= l.to) : n.src.optionLists[0];
+  const own = fixed ? null : ownShift(n, sn, list);
   let entry: string;
+  let nudge: { key: string; text: string } | null = null;
   if (fixed) entry = `${fixed.direction}=${fixed.distance.trim() ? `${fixed.distance.trim()} ` : ""}of ${named.name}`;
   else {
     const tsn = target.kind === "node" ? doc.scene.nodes.get(target.id) : asPoint("pt", target.at);
     if (!tsn) return { error: "That can't be linked to." };
-    const sol = solveRelative(sn, sn.center, tsn, sn.style.onGrid, undefined, { snap: true });
+    // A node placed with `at` keeps any shift it has, so only nudge one that has none.
+    const shift = !!own && (!!relEntry || own.entries.length === 0);
+    const sol = solveRelative(sn, sn.center, tsn, sn.style.onGrid, undefined, { snap: true, shift });
     const cm = (pt: number) => `${fmt(Math.round((pt / CM) * 100) / 100)}cm`;
     const dist = sol.distances.length === 2 ? `${cm(sol.distances[0])} and ${cm(sol.distances[1])}` : cm(sol.distances[0]);
     entry = `${sol.direction}=${dist} of ${named.name}`;
+    if (sol.shift && parseFloat(cm(sol.shift.d)) !== 0) nudge = { key: sol.shift.key, text: cm(sol.shift.d) };
   }
-  const placed = n.placement.kind === "relative" && n.placement.entry ? minimalEdit(doc.source, n.placement.entry.from, n.placement.entry.to, entry) : replacePlacement(doc, n, entry, null);
+  const placed =
+    relEntry && list && own && (own.entries.length || nudge)
+      ? placementWithShift(doc.source, list, relEntry, entry, own, nudge)
+      : relEntry
+        ? minimalEdit(doc.source, relEntry.from, relEntry.to, entry)
+        : replacePlacement(doc, n, nudge ? `${entry}, ${nudge.key}=${nudge.text}` : entry, null);
   return withOrder(doc, n, targetItem(doc, target), [...named.edits, ...placed]);
 }
 
