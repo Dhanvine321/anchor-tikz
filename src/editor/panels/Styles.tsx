@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plus, Sparkles } from "lucide-react";
 import type { IRStyle } from "@/core/ir";
-import { addStyle, extractStyle, setOption, setStyleText } from "@/core/ops/edit";
+import { addStyle, applyStyle, extractStyle, setStyleText } from "@/core/ops/edit";
 import { Button, Input } from "@/components/ui";
 import { useEditor } from "../store";
 
@@ -100,7 +100,7 @@ function StyleRow({ s, uses, canApply }: { s: IRStyle; uses: number; canApply: b
           className="mt-1"
           onClick={() => {
             const d = st().doc;
-            const edits = st().selection.flatMap((id) => setOption(d, id, s.name, true));
+            const edits = st().selection.flatMap((id) => applyStyle(d, id, s.name));
             st().run(edits, { ok: `Applied '${s.name}'` });
           }}
         >

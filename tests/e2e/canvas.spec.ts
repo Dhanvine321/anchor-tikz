@@ -429,8 +429,58 @@ test.describe("canvas", () => {
     await expect(input).toBeVisible();
     await input.fill("Result $y$");
     await input.press("Enter");
-    // commit is async (it lazy-imports the op)
     await expect.poll(() => code(page)).toContain(String.raw`(output) {Result $y$};`);
+  });
+
+  const ABC = String.raw`\begin{tikzpicture}[box/.style={draw, minimum width=1cm, minimum height=1cm}]
+  \node[box] (a) at (0,0) {A};
+  \node[box] (b) at (4,0) {B};
+  \node[box, below=2cm of a] (c) {C};
+\end{tikzpicture}`;
+
+  test("dragging a node under another offers to re-place it; Yes is one undo step", async ({ page }) => {
+    await openWith(page, ABC);
+    const b = await nodeBox(page, "b");
+    const c = await nodeBox(page, "c");
+    await drag(page, { x: c.cx, y: c.cy }, { x: b.cx, y: c.cy }, { steps: 20 });
+    // still relative to a: nothing is re-anchored by itself
+    await expect.poll(() => code(page)).toMatch(/below right=[^\]]* of a\] \(c\)/);
+    const chip = page.getByText("Place below B instead?");
+    await expect(chip).toBeVisible();
+    const dragged = await code(page);
+    await page.getByRole("button", { name: "Yes", exact: true }).click();
+    await expect.poll(() => code(page)).toContain(String.raw`\node[box, below=2cm of b] (c) {C};`);
+    await expect(chip).toBeHidden();
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => code(page)).toBe(dragged);
+  });
+
+  test("an ignored re-anchor chip doesn't come back on the next nudge", async ({ page }) => {
+    await openWith(page, ABC);
+    const b = await nodeBox(page, "b");
+    const c = await nodeBox(page, "c");
+    await drag(page, { x: c.cx, y: c.cy }, { x: b.cx, y: c.cy }, { steps: 20 });
+    await expect(page.getByText("Place below B instead?")).toBeVisible();
+    // drag it a little further down instead of answering
+    const c2 = await nodeBox(page, "c");
+    await drag(page, { x: c2.cx, y: c2.cy }, { x: c2.cx, y: c2.cy + 30 }, { steps: 8 });
+    await page.waitForTimeout(300);
+    await expect(page.getByText("Place below B instead?")).toBeHidden();
+  });
+
+  test("double-clicking a box just drawn and typing labels it", async ({ page }) => {
+    // Drawing a box opens its label editor; the double-click used to leave that
+    // editor unfocused, so the typed keys went to shortcuts instead.
+    await openStarter(page);
+    await page.getByRole("button", { name: "Rectangle node", exact: true }).click();
+    const svg = (await page.getByRole("application", { name: "Diagram canvas" }).boundingBox())!;
+    const at = { x: svg.x + svg.width * 0.5, y: svg.y + svg.height - 160 };
+    await drag(page, at, { x: at.x + 120, y: at.y + 100 });
+    // The open editor sits over the box's middle: double-click the box below it.
+    await page.mouse.dblclick(at.x + 60, at.y + 88);
+    await page.keyboard.type("Hello", { delay: 40 });
+    await page.keyboard.press("Enter");
+    await expect.poll(() => code(page)).toMatch(/\{Hello\};/);
   });
 
   test("two-way highlighting between canvas and code", async ({ page }) => {

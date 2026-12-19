@@ -31,6 +31,10 @@ export interface Hint {
   id: Id;
   target: Id;
   label: string;
+  /** "reanchor": the node is already relative; Yes re-places it relative to `target`. */
+  kind?: "reanchor";
+  /** Identifies the suggestion so a dismissed one isn't offered again. */
+  key?: string;
 }
 
 export interface EditorState {

@@ -267,6 +267,33 @@ export function setOption(doc: ParsedDoc, id: Id, key: string, value: string | t
   return [];
 }
 
+/** Options that add up when repeated, so a duplicate still changes the picture. */
+const ADDS_UP = new Set(["shift", "xshift", "yshift", "label", "pin", "rotate", "scale", "xscale", "yscale", "append after command", "prefix after command"]);
+
+/**
+ * Applies a style to an object: `[draw, below=2cm of a]` + `block` →
+ * `[below=2cm of a, block]` when `block` already says `draw`. Only entries the
+ * style sets to exactly the same value are dropped; the style comes last, so
+ * they had no effect. Anything that adds up when repeated is kept.
+ */
+export function applyStyle(doc: ParsedDoc, id: Id, name: string): TextEdit[] {
+  const base = setOption(doc, id, name, true);
+  const it = doc.byId.get(id);
+  if (!base.length || it?.type !== "node" || it.readonly) return base;
+  const defs = doc.diagram.styles.filter((s) => s.name === name);
+  if (defs.length !== 1 || defs[0].mode !== "style" || defs[0].hasArgs) return base;
+  const norm = (key: string, value?: string) => `${key.trim()}=${(value ?? "").replace(/\s+/g, " ").trim()}`;
+  const provided = new Set(defs[0].options.filter((o) => !ADDS_UP.has(o.key) && !o.key.includes("/.")).map((o) => norm(o.key, o.value)));
+  const list = it.src.optionLists.find((l) => l.entries.some((e) => e.key === name)) ?? it.src.optionLists[0];
+  if (!list) return base;
+  const src = doc.source;
+  // Placement stays on the node itself: dragging edits it there.
+  const kept = list.entries.filter((e) => PLACEMENT_KEYS.has(e.key) || !provided.has(norm(e.key, e.value)));
+  if (kept.length === list.entries.length) return base;
+  const text = [...kept.map((e) => src.slice(e.from, e.to)), name].join(", ");
+  return minimalEdit(src, list.inner.from, list.inner.to, text);
+}
+
 /**
  * Sets a node's size. `size` writes `minimum size` (circles); `w`/`h` write
  * `minimum width`/`minimum height` and replace a local `minimum size`, keeping

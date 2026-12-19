@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.6
+
+- **Re-anchor in one click.** Drop a relatively placed node so it lines up with a nearer node, and Anchor asks "Place below B instead?". Yes rewrites only the placement (`below=2cm of a` → `below=1cm of b`) as one undo step, and the node stays put. Nothing changes unless you click Yes, a dismissed or ignored suggestion isn't offered again, and a node that depends on this one is never offered.
+- **Typing a label after drawing a box works.** Double-clicking a box you just drew, anywhere outside its open label field, used to leave the field without the cursor, so the keys you typed triggered shortcuts instead.
+- **Applying a style drops what it repeats.** `[draw, below=2cm of a]` plus `block` (which already says `draw`) gives `[below=2cm of a, block]`. Only exact repeats go; options that add up (`yshift`, `label`, …) and the placement stay.
+- New README demo with the re-anchor step.
+
 ## v0.3.5
 
 - **Drag read-out in plain words.** Dragging a node placed relative to another shows "1.7cm above, 2cm right of Encoder" instead of the raw TikZ, highlights the node it's measured from, and draws each gap edge to edge. On a diagonal, each number sits on the line it measures, so the vertical and horizontal distances can't be mixed up.

@@ -10,11 +10,11 @@ import type { AnchorRef, Id, IRPath, PointExpr } from "@/core/ir";
 import { anchorPoint, cmdsToSvg } from "@/core/layout/geometry";
 import { applyTransform, lengthPt } from "@/core/layout/layout";
 import type { Pt, SceneNode } from "@/core/layout/scene";
-import { addEdge, addNode, addPath, deleteItems, setNodeSize, setOption, type PathPoint } from "@/core/ops/edit";
+import { addEdge, addNode, addPath, deleteItems, setNodeSize, setNodeText, setOption, type PathPoint } from "@/core/ops/edit";
 import { stepFontSize } from "../font";
 import { detachRelations, moveNodeLabel, reattachWires, relationsOf, translatePath, type DetachedEnd, type Relation } from "@/core/ops/connect";
 import { attachNode, attachPathEnd, connectTouching, displayName, linkCoordToAnchor, linkCoordToTarget, linkTargets, pathEndPoint, touchingCount, type LinkTarget } from "@/core/ops/link";
-import { makeRelative, moveCoord, moveLabel, moveNodes, reconnectEdge, suggestRelative, transformFor } from "@/core/ops/move";
+import { makeRelative, moveCoord, moveLabel, moveNodes, reconnectEdge, suggestReanchor, suggestRelative, transformFor } from "@/core/ops/move";
 import type { ParsedDoc } from "@/core/document";
 import type { CoordSyntax } from "@/core/tikz/syntax";
 import { fmt } from "@/core/tikz/units";
@@ -23,7 +23,7 @@ import { useEditor, type EditorState } from "../store";
 import { flip, NodeView, PathView } from "./render";
 import { CM, nearAnchors, snapCenter, type AnchorHit, type Guide } from "./snap";
 import { viewport } from "../viewport";
-import { relationView } from "./relation";
+import { callName, relationView } from "./relation";
 
 type Drag =
   | { kind: "pan"; sx: number; sy: number; panX: number; panY: number }
@@ -499,6 +499,15 @@ export function Canvas() {
           const s = suggestRelative(doc, sn.center, new Set([d.primary]), 0.02 * CM);
           if (s) st.set({ hint: { id: d.primary, target: s.target, label: `Place ${s.direction} of ${nodeName(doc, s.target)}?` } });
         }
+        // Already relative, but now lined up with a nearer node: offer to re-place it (never automatic).
+        if (it?.type === "node" && it.placement.kind === "relative" && sn) {
+          const s = suggestReanchor(doc, d.primary, 0.02 * CM);
+          const key = s && `${callName(doc, d.primary)}→${callName(doc, s.target)}`;
+          if (s && key && !dismissedReanchor.has(key)) {
+            const where = s.direction === "left" || s.direction === "right" ? `${s.direction} of` : s.direction;
+            st.set({ hint: { id: d.primary, target: s.target, kind: "reanchor", key, label: `Place ${where} ${callName(doc, s.target)} instead?` } });
+          }
+        }
       }
       return;
     }
@@ -571,7 +580,17 @@ export function Canvas() {
     const st = useEditor.getState();
     if (target?.dataset.id) {
       const it = st.doc.byId.get(target.dataset.id);
-      if (it?.type === "node" && !it.isCoordinate) st.set({ editingLabel: it.id, selection: [it.id] });
+      if (it?.type === "node" && !it.isCoordinate) {
+        st.set({ editingLabel: it.id, selection: [it.id] });
+        // If this node's editor was already open it isn't remounted, so focus it here.
+        requestAnimationFrame(() => {
+          const input = document.querySelector<HTMLInputElement>('input[aria-label="Node label (LaTeX)"]');
+          if (input && document.activeElement !== input) {
+            input.focus();
+            input.select();
+          }
+        });
+      }
       return;
     }
     if (tool === "select") {
@@ -945,6 +964,19 @@ function Chip({ x, y, children, mono }: { x: number; y: number; children: React.
   );
 }
 
+/**
+ * Re-anchor suggestions that were dismissed or ignored (the chip went away
+ * without a Yes): not offered again this session, so nudging doesn't nag.
+ */
+const dismissedReanchor = new Set<string>();
+let acceptedHint: EditorState["hint"] = null;
+if (typeof window !== "undefined") {
+  useEditor.subscribe((s, prev) => {
+    const h = prev.hint;
+    if (h?.kind === "reanchor" && h.key && s.hint !== h && h !== acceptedHint) dismissedReanchor.add(h.key);
+  });
+}
+
 function HintChip({ hint }: { hint: NonNullable<EditorState["hint"]> }) {
   const doc = useEditor((s) => s.doc);
   const view = useEditor((s) => s.view);
@@ -954,11 +986,15 @@ function HintChip({ hint }: { hint: NonNullable<EditorState["hint"]> }) {
   const y = -(sn.center.y + sn.hh) * view.zoom + view.panY - 10;
   const accept = () => {
     const st = useEditor.getState();
-    st.run(makeRelative(st.doc, hint.id, hint.target, { snap: st.snap }), { ok: "Now placed relative. Dragging keeps the relationship." });
+    acceptedHint = hint;
+    if (hint.kind === "reanchor") {
+      const t = st.doc.scene.nodes.get(hint.target);
+      if (t) st.run(attachNode(st.doc, hint.id, { kind: "node", id: hint.target, label: callName(st.doc, hint.target), at: t.center }), { ok: `Now placed relative to ${callName(st.doc, hint.target)}.` });
+    } else st.run(makeRelative(st.doc, hint.id, hint.target, { snap: st.snap }), { ok: "Now placed relative. Dragging keeps the relationship." });
     st.set({ hint: null });
   };
   return (
-    <div className="absolute z-10 flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-md border border-[#e4572e]/50 bg-white py-0.5 pl-2 pr-0.5 text-xs text-[#14213d] shadow" style={{ left: x, top: y }}>
+    <div className="absolute z-10 flex -translate-x-1/2 -translate-y-full items-center gap-1 whitespace-nowrap rounded-md border border-[#e4572e]/50 bg-white py-0.5 pl-2 pr-0.5 text-xs text-[#14213d] shadow" style={{ left: x, top: y }}>
       <span>{hint.label}</span>
       <button className="rounded bg-[#b33c17] px-1.5 py-0.5 font-medium text-white hover:bg-[#9c3413]" onClick={accept}>
         Yes
@@ -991,11 +1027,12 @@ function LabelInput({ editing }: { editing: Id }) {
     });
   }, []);
   if (!sn || it?.type !== "node") return null;
-  const commit = async () => {
+  // Synchronous on purpose: a double-click on the node being edited blurs this
+  // input first, and a late close would leave the reopened editor without focus.
+  const commit = () => {
     const st = useEditor.getState();
-    const { setNodeText } = await import("@/core/ops/edit");
     if (value !== initial) st.dispatch(setNodeText(st.doc, editing, value), { origin: "canvas" });
-    useEditor.getState().set({ editingLabel: null });
+    if (useEditor.getState().editingLabel === editing) useEditor.getState().set({ editingLabel: null });
   };
   return (
     <input
@@ -1008,7 +1045,7 @@ function LabelInput({ editing }: { editing: Id }) {
       onBlur={commit}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === "Enter") void commit();
+        if (e.key === "Enter") commit();
         if (e.key === "Escape") useEditor.getState().set({ editingLabel: null });
       }}
     />

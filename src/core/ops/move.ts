@@ -325,6 +325,51 @@ export function suggestRelative(doc: ParsedDoc, center: Pt, exclude: Set<Id>, to
   return best && { target: best.target, direction: best.direction };
 }
 
+/** Nodes whose position depends on `id`, directly or through others (`right=of x`, `at (x.east)`). */
+export function dependentsOf(doc: ParsedDoc, id: Id): Set<Id> {
+  const refOf = (n: IRNode): Id | undefined => {
+    const pl = n.placement;
+    if (pl.kind === "relative") return pl.of.node;
+    if (pl.kind === "at" && pl.point && (pl.point.kind === "node" || pl.point.kind === "offset")) return pl.point.ref.node;
+    return undefined;
+  };
+  const out = new Set<Id>();
+  for (const it of doc.diagram.items) {
+    if (it.type !== "node" || it.id === id) continue;
+    let cur: IRNode | undefined = it;
+    for (let depth = 0; cur && depth < 100; depth++) {
+      const r = refOf(cur);
+      if (!r) break;
+      if (r === id) {
+        out.add(it.id);
+        break;
+      }
+      const next = doc.byId.get(r);
+      cur = next?.type === "node" ? next : undefined;
+    }
+  }
+  return out;
+}
+
+/**
+ * For a node placed relative to one node but now lined up with a nearer one:
+ * the nearer one (for the "Place below B instead?" chip). Never a node that
+ * depends on this one, which would make the two refer to each other.
+ */
+export function suggestReanchor(doc: ParsedDoc, id: Id, tol = 0.05 * CM): { target: Id; direction: Direction } | null {
+  const n = doc.byId.get(id);
+  const sn = doc.scene.nodes.get(id);
+  if (n?.type !== "node" || n.placement.kind !== "relative" || n.readonly || !sn) return null;
+  const current = doc.scene.nodes.get(n.placement.of.node);
+  if (!current) return null;
+  const exclude = new Set<Id>([id, n.placement.of.node, ...dependentsOf(doc, id)]);
+  const s = suggestRelative(doc, sn.center, exclude, tol);
+  if (!s) return null;
+  const t = doc.scene.nodes.get(s.target)!;
+  const dist = (a: SceneNode) => Math.hypot(a.center.x - sn.center.x, a.center.y - sn.center.y);
+  return dist(t) < dist(current) ? s : null;
+}
+
 /** Converts an absolutely placed node to `dir=d of target` (keeps its position). */
 export function makeRelative(doc: ParsedDoc, id: Id, targetId: Id, opts: MoveOptions = { snap: false }): TextEdit[] {
   const node = doc.byId.get(id);

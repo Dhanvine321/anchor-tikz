@@ -25,7 +25,7 @@ export interface RelationView {
 }
 
 /** What people call a node: its text when short and plain, else its name. */
-function callName(doc: ParsedDoc, id: Id): string {
+export function callName(doc: ParsedDoc, id: Id): string {
   const n = doc.byId.get(id);
   if (n?.type !== "node") return id;
   const t = n.text.replace(/\$/g, "").replace(/\\([A-Za-z]+)/g, "$1").replace(/[{}]/g, "").trim();
