@@ -19,7 +19,9 @@ const casesDir = join(root, "tests/visual/cases");
 const refsDir = join(root, "tests/visual/refs");
 mkdirSync(refsDir, { recursive: true });
 
-const BIN = process.env.TEX_BIN ?? "";
+// TeX binaries: TEX_BIN if set, else MiKTeX's default per-user install on Windows, else PATH.
+const MIKTEX = process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Programs/MiKTeX/miktex/bin/x64") : "";
+const BIN = process.env.TEX_BIN ?? (process.platform === "win32" && existsSync(MIKTEX) ? MIKTEX : "");
 const tool = (name) => (BIN && existsSync(join(BIN, `${name}.exe`)) ? join(BIN, `${name}.exe`) : name);
 
 const filter = process.argv[2];
